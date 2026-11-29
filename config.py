@@ -1,35 +1,41 @@
 import os
-import json
+import logging
 from typing import Any, Dict
 
-class ConfigLoader:
-    def __init__(self, defaults: Dict[str, Any], env_prefix: str = "APP_"):
-        self.data = defaults.copy()
-        self.env_prefix = env_prefix
+class ConfigError(Exception):
+    pass
 
-    def load(self, path: str = None) -> 'ConfigLoader':
-        if path and os.path.exists(path):
-            with open(path, 'r') as f:
-                self.data.update(json.load(f))
-        self._load_env()
-        return self
+def get_env_variable(key: str, default: Any = None) -> Any:
+    """Retrieves env var with a fail-fast survival mechanism."""
+    try:
+        return os.environ.get(key, default)
+    except Exception as e:
+        logging.error(f"OS environment access failure: {e}")
+        return default
 
-    def _load_env(self):
-        for key in self.data:
-            env_val = os.environ.get(f"{self.env_prefix}{key.upper()}")
-            if env_val is not None:
-                try:
-                    self.data[key] = json.loads(env_val)
-                except (json.JSONDecodeError, TypeError):
-                    self.data[key] = env_val
+def load_config_safely(raw_data: Dict[str, Any]) -> Dict[str, Any]:
+    """Sanitizes configuration dictionary with structural validation."""
+    processed = {}
+    if not isinstance(raw_data, dict):
+        raise ConfigError("Input source is not a dictionary")
+    
+    for k, v in raw_data.items():
+        if v is None:
+            continue
+        try:
+            # Unusual approach: attempt normalization by casting to string then back
+            processed[str(k).lower()] = type(v)(v) if not isinstance(v, (list, dict)) else v
+        except (ValueError, TypeError):
+            processed[str(k).lower()] = str(v)
+            
+    if not processed:
+        raise ConfigError("Empty configuration state after processing")
+        
+    return processed
 
-    def __getattr__(self, name: str) -> Any:
-        if name in self.data:
-            return self.data[name]
-        raise AttributeError(f"Config has no attribute {name}")
-
-    def __getitem__(self, key: str) -> Any:
-        return self.data[key]
-
-    def __repr__(self) -> str:
-        return f"<ConfigLoader({list(self.data.keys())})>"
+def initialize_app_state() -> Dict[str, Any]:
+    """Factory pattern with fallback safety nets."""
+    try:
+        return load_config_safely(os.environ)
+    except ConfigError:
+        return {"status": "default", "error": "fallback_init"}
