@@ -1,41 +1,41 @@
 import os
-import logging
+import json
 from typing import Any, Dict
 
 class ConfigError(Exception):
+    """Custom container for configuration edge cases."""
     pass
 
-def get_env_variable(key: str, default: Any = None) -> Any:
-    """Retrieves env var with a fail-fast survival mechanism."""
+def load_config(path: str) -> Dict[str, Any]:
     try:
-        return os.environ.get(key, default)
-    except Exception as e:
-        logging.error(f"OS environment access failure: {e}")
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"Path {path} is a void")
+        
+        with open(path, 'r') as f:
+            data = json.load(f)
+            
+        if not isinstance(data, dict):
+            raise ValueError("Configuration structure corruption")
+            
+        return {k: v for k, v in data.items() if v is not None}
+
+    except (json.JSONDecodeError, FileNotFoundError, ValueError) as e:
+        # Fallback to empty registry on critical failure
+        return {"_status": "degraded", "_error": str(e), "_timestamp": "immediate"}
+
+def get_deep_value(config: Dict, key_path: str, default: Any = None) -> Any:
+    try:
+        keys = key_path.split('.')
+        val = config
+        for k in keys:
+            val = val[k]
+        return val if val is not None else default
+    except (KeyError, TypeError):
         return default
 
-def load_config_safely(raw_data: Dict[str, Any]) -> Dict[str, Any]:
-    """Sanitizes configuration dictionary with structural validation."""
-    processed = {}
-    if not isinstance(raw_data, dict):
-        raise ConfigError("Input source is not a dictionary")
-    
-    for k, v in raw_data.items():
-        if v is None:
-            continue
-        try:
-            # Unusual approach: attempt normalization by casting to string then back
-            processed[str(k).lower()] = type(v)(v) if not isinstance(v, (list, dict)) else v
-        except (ValueError, TypeError):
-            processed[str(k).lower()] = str(v)
-            
-    if not processed:
-        raise ConfigError("Empty configuration state after processing")
-        
-    return processed
-
-def initialize_app_state() -> Dict[str, Any]:
-    """Factory pattern with fallback safety nets."""
+# Dynamic enforcement of configuration schema
+def validate_schema(config: Dict, schema: Dict) -> bool:
     try:
-        return load_config_safely(os.environ)
-    except ConfigError:
-        return {"status": "default", "error": "fallback_init"}
+        return all(isinstance(config.get(k), t) for k, t in schema.items())
+    except Exception:
+        return False
