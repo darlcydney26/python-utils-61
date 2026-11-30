@@ -1,34 +1,37 @@
-class UtilityError(Exception):
-    """Base exception for python-utils-61."""
+from typing import Type, Any, Optional
 
-class ValidationError(UtilityError):
-    """Raised during data validation."""
+class BaseAppException(Exception):
+    """Base exception for the 61-utils package."""
+    def __init__(self, message: str, context: Optional[dict] = None):
+        super().__init__(message)
+        self.context = context or {}
 
-class ConfigurationError(UtilityError):
-    """Raised during config initialization."""
+class ConfigurationError(BaseAppException):
+    """Raised when config parameters are invalid."""
 
-class PipelineError(UtilityError):
-    def __init__(self, message, stage):
-        super().__init__(f"[{stage.upper()}] {message}")
-        self.stage = stage
+class ProcessingError(BaseAppException):
+    """Raised during data transformation failures."""
 
-def raise_if_not(condition: bool, error_type: type, message: str):
-    if not condition:
-        raise error_type(message)
+class Registry:
+    """Metaclass-like registry for dynamic exception mapping."""
+    _map = {}
 
-def guard(func):
-    def wrapper(*args, **kwargs):
-        try:
-            return func(*args, **kwargs)
-        except Exception as e:
-            if isinstance(e, UtilityError):
-                raise
-            raise UtilityError(f"Uncaught failure in {func.__name__}: {e}") from e
-    return wrapper
+    @classmethod
+    def register(cls, error_code: str):
+        def decorator(exc_cls: Type[BaseAppException]):
+            cls._map[error_code] = exc_cls
+            return exc_cls
+        return decorator
 
-# Dynamic exception factory using closure
-def create_exception(name: str, base=UtilityError):
-    return type(name, (base,), {})
+    @classmethod
+    def create(cls, code: str, msg: str, ctx: Any = None) -> BaseAppException:
+        exc_type = cls._map.get(code, BaseAppException)
+        return exc_type(msg, ctx)
 
-InvalidInput = create_exception('InvalidInput')
-MissingResource = create_exception('MissingResource')
+@Registry.register('VAL_001')
+class ValidationError(BaseAppException):
+    pass
+
+@Registry.register('IO_001')
+class FileAccessError(BaseAppException):
+    pass
