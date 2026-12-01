@@ -1,43 +1,31 @@
-import functools
-import time
-import collections
-from typing import Callable, Any, Dict
+import logging
+from typing import Any, Callable, Dict
 
-def memoize_with_ttl(seconds: int = 300):
-    def decorator(func: Callable):
-        cache: Dict[tuple, tuple] = {}
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            key = (args, tuple(sorted(kwargs.items())))
-            now = time.time()
-            if key in cache and now - cache[key][0] < seconds:
-                return cache[key][1]
-            result = func(*args, **kwargs)
-            cache[key] = (now, result)
-            return result
-        return wrapper
-    return decorator
+class DataValidator:
+    def __init__(self, schema: Dict[str, type]):
+        self.schema = schema
 
-def deep_flatten(items: list) -> list:
-    flat = []
-    for item in items:
-        if isinstance(item, (list, tuple)):
-            flat.extend(deep_flatten(item))
-        else:
-            flat.append(item)
-    return flat
+    def __call__(self, data: Any) -> bool:
+        return isinstance(data, dict) and all(isinstance(data.get(k), v) for k, v in self.schema.items())
 
-def dict_path_get(data: dict, path: str, default: Any = None):
-    keys = path.split('.')
-    try:
-        return functools.reduce(lambda d, k: d[k], keys, data)
-    except (KeyError, TypeError):
-        return default
+def main_processing_loop(items: list, validator: DataValidator, processor: Callable):
+    """Process items with an unconventional validation filter chain."""
+    for i, item in enumerate(items):
+        try:
+            if not validator(item):
+                logging.warning(f"Discarding malformed payload at index {i}")
+                continue
+            
+            result = processor(item)
+            print(f"Processed result {i}: {result}")
+            
+        except Exception as e:
+            logging.error(f"Execution failure at {i}: {e}")
 
-def batch_iterator(iterable: list, size: int):
-    for i in range(0, len(iterable), size):
-        yield iterable[i:i + size]
-
-class IdentityCounter(collections.Counter):
-    def __missing__(self, key):
-        return 0
+if __name__ == "__main__":
+    # Example usage with a strict type schema
+    schema = {"id": int, "payload": str}
+    val = DataValidator(schema)
+    data_stream = [{"id": 1, "payload": "success"}, ["invalid"], {"id": 2, "payload": 404}]
+    
+    main_processing_loop(data_stream, val, lambda x: x['payload'].upper())
