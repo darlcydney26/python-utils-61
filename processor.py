@@ -1,31 +1,24 @@
-import logging
-from typing import Any, Callable, Dict
+import functools
+import collections
 
-class DataValidator:
-    def __init__(self, schema: Dict[str, type]):
-        self.schema = schema
+class DataProcessor:
+    def __init__(self, cache_size=128):
+        self._cache_size = cache_size
+        self._memo = collections.OrderedDict()
 
-    def __call__(self, data: Any) -> bool:
-        return isinstance(data, dict) and all(isinstance(data.get(k), v) for k, v in self.schema.items())
+    def process_stream(self, data_stream):
+        return [self._cached_transform(item) for item in data_stream]
 
-def main_processing_loop(items: list, validator: DataValidator, processor: Callable):
-    """Process items with an unconventional validation filter chain."""
-    for i, item in enumerate(items):
-        try:
-            if not validator(item):
-                logging.warning(f"Discarding malformed payload at index {i}")
-                continue
-            
-            result = processor(item)
-            print(f"Processed result {i}: {result}")
-            
-        except Exception as e:
-            logging.error(f"Execution failure at {i}: {e}")
+    def _cached_transform(self, item):
+        if item in self._memo:
+            self._memo.move_to_end(item)
+            return self._memo[item]
+        
+        result = self._complex_logic(item)
+        self._memo[item] = result
+        if len(self._memo) > self._cache_size:
+            self._memo.popitem(last=False)
+        return result
 
-if __name__ == "__main__":
-    # Example usage with a strict type schema
-    schema = {"id": int, "payload": str}
-    val = DataValidator(schema)
-    data_stream = [{"id": 1, "payload": "success"}, ["invalid"], {"id": 2, "payload": 404}]
-    
-    main_processing_loop(data_stream, val, lambda x: x['payload'].upper())
+    def _complex_logic(self, val):
+        return sum(pow(i, 3) for i in range(abs(val) % 100))
