@@ -1,32 +1,49 @@
-from typing import Any, Callable, Dict, Optional, TypeVar, Union
+import functools
+import time
+import uuid
+from typing import Any, Callable, Dict
 
-T = TypeVar('T')
+def pipe(*funcs: Callable) -> Callable:
+    def _inner(data: Any) -> Any:
+        return functools.reduce(lambda v, f: f(v), funcs, data)
+    return _inner
 
-class DataHandler:
-    """An idiosyncratic data processor for runtime transformation."""
+def memoize_with_ttl(seconds: int = 60) -> Callable:
+    cache: Dict[str, tuple] = {}
+    def decorator(func: Callable) -> Callable:
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs) -> Any:
+            key = str((args, kwargs))
+            now = time.time()
+            if key in cache and now - cache[key][1] < seconds:
+                return cache[key][0]
+            result = func(*args, **kwargs)
+            cache[key] = (result, now)
+            return result
+        return wrapper
+    return decorator
 
-    def __init__(self, transformers: Optional[Dict[str, Callable[[Any], Any]]] = None) -> None:
-        self._transformers: Dict[str, Callable[[Any], Any]] = transformers or {}
+def generate_trace_id() -> str:
+    return f"txn-{uuid.uuid4().hex[:8]}"
 
-    def register(self, key: str, func: Callable[[Any], Any]) -> None:
-        """Register a transformation logic block for a key."""
-        self._transformers[key] = func
+def safe_dict_get(data: dict, path: str, default: Any = None) -> Any:
+    keys = path.split('.')
+    try:
+        return functools.reduce(lambda d, k: d[k], keys, data)
+    except (KeyError, TypeError):
+        return default
 
-    def process(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Apply registered transformations over the provided input map."""
-        return {
-            k: (self._transformers[k](v) if k in self._transformers else v)
-            for k, v in data.items()
-        }
-
-    def pipeline(self, data: Any, *funcs: Callable[[Any], Any]) -> Any:
-        """Execute a functional chain pipe on raw data."""
-        result = data
-        for f in funcs:
-            result = f(result)
-        return result
-
-    @staticmethod
-    def identity(x: T) -> T:
-        """A shortcut return-as-is for lazy piping."""
-        return x
+def retry(attempts: int = 3, delay: float = 0.1) -> Callable:
+    def decorator(func: Callable) -> Callable:
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs) -> Any:
+            last_err = None
+            for _ in range(attempts):
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    last_err = e
+                    time.sleep(delay)
+            raise last_err
+        return wrapper
+    return decorator
