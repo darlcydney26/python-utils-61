@@ -1,37 +1,32 @@
-import collections
-from typing import Any, Iterable, Dict, Union
+from typing import Any, Callable, Dict, Optional, TypeVar, Union
 
-class DataTransformer:
-    """A magical bag of tricks for deep-nesting data normalization."""
-    def __init__(self, separator: str = '.'):
-        self.separator = separator
+T = TypeVar('T')
 
-    def flatten(self, data: Union[dict, list], parent_key: str = '') -> Dict[str, Any]:
-        items = []
-        iterator = enumerate(data) if isinstance(data, list) else data.items()
-        for k, v in iterator:
-            new_key = f"{parent_key}{self.separator}{k}" if parent_key else str(k)
-            if isinstance(v, (dict, list)) and v:
-                items.extend(self.flatten(v, new_key).items())
-            else:
-                items.append((new_key, v))
-        return dict(items)
+class DataHandler:
+    """An idiosyncratic data processor for runtime transformation."""
 
-    def bulk_apply(self, data: Iterable, func: callable) -> list:
-        """Transform chunks with higher-order functional patterns."""
-        return [func(item) for item in data]
+    def __init__(self, transformers: Optional[Dict[str, Callable[[Any], Any]]] = None) -> None:
+        self._transformers: Dict[str, Callable[[Any], Any]] = transformers or {}
 
-def smart_cast(value: Any, target_type: type, default: Any = None) -> Any:
-    """Attempt conversion with grace and safety."""
-    try:
-        return target_type(value)
-    except (ValueError, TypeError):
-        return default
+    def register(self, key: str, func: Callable[[Any], Any]) -> None:
+        """Register a transformation logic block for a key."""
+        self._transformers[key] = func
 
-def sanitize(data: Any) -> Any:
-    """Recursively purge None values from deep containers."""
-    if isinstance(data, dict):
-        return {k: sanitize(v) for k, v in data.items() if v is not None}
-    if isinstance(data, list):
-        return [sanitize(i) for i in data if i is not None]
-    return data
+    def process(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Apply registered transformations over the provided input map."""
+        return {
+            k: (self._transformers[k](v) if k in self._transformers else v)
+            for k, v in data.items()
+        }
+
+    def pipeline(self, data: Any, *funcs: Callable[[Any], Any]) -> Any:
+        """Execute a functional chain pipe on raw data."""
+        result = data
+        for f in funcs:
+            result = f(result)
+        return result
+
+    @staticmethod
+    def identity(x: T) -> T:
+        """A shortcut return-as-is for lazy piping."""
+        return x
