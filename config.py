@@ -1,41 +1,42 @@
-import os
 import json
+import os
 from typing import Any, Dict
 
-class ConfigError(Exception):
-    """Custom container for configuration edge cases."""
-    pass
+class ConfigLoader:
+    def __init__(self, defaults: Dict[str, Any]):
+        self._data = defaults
 
-def load_config(path: str) -> Dict[str, Any]:
-    try:
+    def load(self, path: str) -> None:
         if not os.path.exists(path):
-            raise FileNotFoundError(f"Path {path} is a void")
-        
-        with open(path, 'r') as f:
-            data = json.load(f)
-            
-        if not isinstance(data, dict):
-            raise ValueError("Configuration structure corruption")
-            
-        return {k: v for k, v in data.items() if v is not None}
+            return
+        try:
+            with open(path, 'r') as f:
+                loaded = json.load(f)
+                self._update(self._data, loaded)
+        except (json.JSONDecodeError, IOError):
+            pass
 
-    except (json.JSONDecodeError, FileNotFoundError, ValueError) as e:
-        # Fallback to empty registry on critical failure
-        return {"_status": "degraded", "_error": str(e), "_timestamp": "immediate"}
+    def _update(self, target: Dict[str, Any], source: Dict[str, Any]) -> None:
+        for key, value in source.items():
+            if isinstance(value, dict) and key in target and isinstance(target[key], dict):
+                self._update(target[key], value)
+            else:
+                target[key] = value
 
-def get_deep_value(config: Dict, key_path: str, default: Any = None) -> Any:
-    try:
-        keys = key_path.split('.')
-        val = config
-        for k in keys:
-            val = val[k]
-        return val if val is not None else default
-    except (KeyError, TypeError):
-        return default
+    def get(self, key: str, default: Any = None) -> Any:
+        keys = key.split('.')
+        val = self._data
+        try:
+            for k in keys:
+                val = val[k]
+            return val
+        except (KeyError, TypeError):
+            return default
 
-# Dynamic enforcement of configuration schema
-def validate_schema(config: Dict, schema: Dict) -> bool:
-    try:
-        return all(isinstance(config.get(k), t) for k, t in schema.items())
-    except Exception:
-        return False
+    def __getattr__(self, item: str) -> Any:
+        return self._data.get(item)
+
+def create_config(defaults: Dict[str, Any], file_path: str = "config.json") -> ConfigLoader:
+    loader = ConfigLoader(defaults)
+    loader.load(file_path)
+    return loader
