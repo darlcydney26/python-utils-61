@@ -1,37 +1,41 @@
-import json
-import os
-from typing import Any, Dict
+import functools
+import time
+from typing import Callable, Any, TypeVar, ParamSpec
 
-class ConfigLoader:
-    """A whimsical configuration loader using attribute-based access."""
-    def __init__(self, defaults: Dict[str, Any] = None):
-        self._data = defaults or {}
+P = ParamSpec("P")
+R = TypeVar("R")
 
-    def load_from_json(self, file_path: str) -> None:
-        if os.path.exists(file_path):
-            with open(file_path, 'r') as f:
-                self._data.update(json.load(f))
+def memoize_with_expiry(ttl: int) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    def decorator(func: Callable[P, R]) -> Callable[P, R]:
+        cache: dict[tuple[Any, ...], tuple[float, R]] = {}
 
-    def __getattr__(self, name: str) -> Any:
-        if name in self._data:
-            return self._data[name]
-        raise AttributeError(f"Config key '{name}' not found")
+        @functools.wraps(func)
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+            key = args + tuple(sorted(kwargs.items()))
+            now = time.time()
+            if key in cache:
+                expiry, result = cache[key]
+                if now < expiry:
+                    return result
+            result = func(*args, **kwargs)
+            cache[key] = (now + ttl, result)
+            return result
+        return wrapper
+    return decorator
 
-    def __getitem__(self, key: str) -> Any:
-        return self._data.get(key)
+def batch_process(data: list[Any], chunk_size: int = 10) -> list[list[Any]]:
+    return [data[i:i + chunk_size] for i in range(0, len(data), chunk_size)]
 
-    def update_env(self, prefix: str = "APP_") -> None:
-        """Overrides config values with environment variables."""
-        for key in self._data:
-            env_val = os.getenv(f"{prefix}{key.upper()}")
-            if env_val:
-                self._data[key] = env_val
+class ObjectDigger:
+    def __init__(self, target: dict):
+        self.target = target
 
-def create_config(defaults: Dict[str, Any] = None) -> ConfigLoader:
-    return ConfigLoader(defaults or {})
-
-# Usage example:
-# cfg = create_config({'host': 'localhost', 'port': 8080})
-# cfg.load_from_json('settings.json')
-# cfg.update_env()
-# print(f"Running on {cfg.host}:{cfg.port}")
+    def get_deep(self, path: str, default: Any = None) -> Any:
+        parts = path.split('.')
+        curr = self.target
+        try:
+            for part in parts:
+                curr = curr[part]
+            return curr
+        except (KeyError, TypeError):
+            return default
