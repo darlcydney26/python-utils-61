@@ -1,46 +1,49 @@
 # python-utils-61
 
-A comprehensive collection of lightweight, high-performance Python utility functions designed to streamline repetitive development tasks. This library focuses on clean code principles and zero external dependencies for maximum portability.
+`python-utils-61` is a curated collection of high-performance utility functions designed to streamline repetitive Python development tasks. It focuses on reducing boilerplate code in data processing, file system management, and string manipulation.
 
 ## Features
 
-*   **Data Validation**: Robust type-checking and sanitization helpers for nested JSON structures.
-*   **File System Wrappers**: Simplified recursive directory walking and batch file renaming utilities.
-*   **Performance Decorators**: Built-in memoization and execution time logging to optimize expensive functions.
-*   **String Formatting**: Advanced slugifiers and case-conversion tools for cleaner data processing.
+*   **Robust File Operations:** Advanced wrappers for cross-platform path handling, directory synchronization, and recursive file filtering.
+*   **Data Formatting Helpers:** Efficient tools for sanitizing JSON structures, converting complex nested dictionaries to CSV, and enforcing schema validation.
+*   **Time & Performance Utilities:** Easy-to-use decorators for function execution timing and memory usage profiling in production environments.
+*   **Type-Safe String Sanitization:** A suite of regex-based utilities for cleaning user input, slugifying text, and enforcing character encoding standards.
 
 ## Installation
 
-Install the package directly via pip:
+Install the package via pip:
 
 ```bash
 pip install python-utils-61
 ```
 
-Or add it to your `requirements.txt`:
+For development mode:
 
-```text
-python-utils-61>=1.0.0
+```bash
+git clone https://github.com/Developer/python-utils-61.git
+cd python-utils-61
+pip install -e .
 ```
 
-## Basic Usage
+## Usage
 
-Import the modules directly to leverage the utility set:
+Import the desired module to begin accelerating your workflow. Below is a quick example of the performance timer:
 
 ```python
-from pyutils61 import strings, decorators
+from python_utils_61.perf import time_execution
 
-# Use performance logging on a function
-@decorators.time_execution
-def process_data(data):
-    return strings.to_slug(data)
+@time_execution
+def heavy_process():
+    return [i**2 for i in range(1000000)]
 
-result = process_data("Hello World!")
-print(result) # Output: hello-world
+# Console output: "heavy_process executed in 0.084s"
+heavy_process()
 ```
+
+For comprehensive details on all available modules, refer to the [documentation directory](./docs/).
 
 ## License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-Distributed under the MIT License. See `LICENSE` for more information.
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
