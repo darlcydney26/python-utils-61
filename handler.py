@@ -1,47 +1,37 @@
 import functools
-import time
-from typing import Callable, Any
+from typing import Callable, Any, Dict
 
-def compose(*functions: Callable) -> Callable:
-    return lambda x: functools.reduce(lambda v, f: f(v), functions, x)
+class ExecutionFlow:
+    def __init__(self, fallback: Any = None):
+        self.fallback = fallback
+        self.registry = {}
 
-def memoize_with_expiry(ttl: int) -> Callable:
-    def decorator(func: Callable) -> Callable:
-        cache = {}
-        @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            key = (args, frozenset(kwargs.items()))
-            now = time.time()
-            if key in cache:
-                result, timestamp = cache[key]
-                if now - timestamp < ttl:
-                    return result
-            result = func(*args, **kwargs)
-            cache[key] = (result, now)
-            return result
-        return wrapper
-    return decorator
+    def register(self, key: str):
+        def decorator(func: Callable):
+            self.registry[key] = func
+            return func
+        return decorator
 
-def flatten(items: list) -> list:
-    result = []
-    for item in items:
-        if isinstance(item, list):
-            result.extend(flatten(item))
-        else:
-            result.append(item)
-    return result
+    def __call__(self, key: str, *args, **kwargs):
+        action = self.registry.get(key)
+        if not action:
+            return self.fallback
+        try:
+            return action(*args, **kwargs)
+        except Exception as e:
+            return {'status': 'error', 'details': str(e)}
 
-def retry_on_failure(retries: int = 3, delay: float = 0.1) -> Callable:
-    def decorator(func: Callable) -> Callable:
-        @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            last_ex = None
-            for _ in range(retries):
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    last_ex = e
-                    time.sleep(delay)
-            raise last_ex
-        return wrapper
-    return decorator
+def pipe(*funcs):
+    def wrapper(data):
+        return functools.reduce(lambda v, f: f(v), funcs, data)
+    return wrapper
+
+process = ExecutionFlow(fallback={'status': 'unknown'})
+
+@process.register('sanitize')
+def sanitize_input(data: str) -> str:
+    return ''.join(c for c in data if c.isalnum())
+
+@process.register('transform')
+def transform_data(data: str) -> Dict[str, Any]:
+    return {'original': data, 'length': len(data), 'encoded': data.encode().hex()}
