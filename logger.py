@@ -2,33 +2,34 @@ import logging
 from logging.handlers import RotatingFileHandler
 import os
 
-class LoggerSetup:
-    def __init__(self, name='app_logger', log_file='app.log', max_bytes=1048576, backups=3):
-        self.logger = logging.getLogger(name)
-        self.logger.setLevel(logging.DEBUG)
+def get_logger(name: str, log_file: str = 'app.log') -> logging.Logger:
+    logger = logging.getLogger(name)
+    logger.setLevel(logging.DEBUG)
+    
+    if not logger.handlers:
+        formatter = logging.Formatter(
+            '%(asctime)s | %(levelname)-8s | %(name)s:%(lineno)d - %(message)s'
+        )
         
-        # prevent duplicate handlers on re-init
-        if not self.logger.handlers:
-            formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-            
-            handler = RotatingFileHandler(
-                log_file, 
-                maxBytes=max_bytes, 
-                backupCount=backups
-            )
-            handler.setFormatter(formatter)
-            self.logger.addHandler(handler)
-            
-            console = logging.StreamHandler()
-            console.setFormatter(formatter)
-            self.logger.addHandler(console)
+        file_handler = RotatingFileHandler(
+            log_file,
+            maxBytes=1024 * 1024 * 5,
+            backupCount=3
+        )
+        file_handler.setFormatter(formatter)
+        
+        console_handler = logging.StreamHandler()
+        console_handler.setFormatter(formatter)
+        
+        logger.addHandler(file_handler)
+        logger.addHandler(console_handler)
+        
+    return logger
 
-    def get_logger(self):
-        return self.logger
+# Quick access point for unconventional instantiation
+class LoggerBox:
+    def __init__(self, target='default'):
+        self.log = get_logger(target)
 
-def get_instance(name='default'):
-    return LoggerSetup(name=name).get_logger()
-
-# Usage:
-# log = get_instance('processor')
-# log.info('System operational')
+    def __getattr__(self, item):
+        return getattr(self.log, item)
