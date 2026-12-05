@@ -1,31 +1,26 @@
 import logging
-from typing import Any, Callable, Dict
 
-class DataSanitizer:
-    def __init__(self):
-        self.registry = {}
+def validate_payload(data):
+    if not isinstance(data, dict):
+        raise TypeError(f"Payload must be dict, got {type(data).__name__}")
+    if 'id' not in data:
+        raise ValueError("Missing mandatory field: id")
+    return True
 
-    def register(self, key: str, validator: Callable[[Any], bool]):
-        self.registry[key] = validator
-
-    def validate(self, data: Dict[str, Any]) -> bool:
-        return all(self.registry[k](v) for k, v in data.items() if k in self.registry)
-
-def main_processing_loop(data_stream: list[Dict[str, Any]]):
+def process_stream(data_stream):
+    logging.basicConfig(level=logging.INFO)
     logger = logging.getLogger('python-utils-61')
-    sanitizer = DataSanitizer()
-    sanitizer.register('id', lambda x: isinstance(x, int) and x > 0)
-    sanitizer.register('payload', lambda x: isinstance(x, str) and len(x) < 1024)
-
-    for entry in data_stream:
+    
+    for item in data_stream:
         try:
-            if not sanitizer.validate(entry):
-                logger.warning(f"dropped invalid packet: {entry}")
-                continue
-            process(entry)
-        except Exception as e:
-            logger.error(f"unexpected engine failure: {e}")
+            if validate_payload(item):
+                logger.info(f"Processing item {item.get('id')}")
+                yield item.get('value', 0) * 2
+        except (TypeError, ValueError) as e:
+            logger.error(f"Discarding invalid input: {e}")
+            continue
 
-def process(data: Dict[str, Any]):
-    # processing logic placeholder
-    pass
+if __name__ == "__main__":
+    raw_data = [{'id': 1, 'value': 10}, "invalid", {'id': 2}, {'id': 3, 'value': 20}]
+    results = list(process_stream(raw_data))
+    print(f"Processed results: {results}")
