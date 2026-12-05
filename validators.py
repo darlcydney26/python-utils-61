@@ -1,39 +1,25 @@
-import functools
-from typing import Any, Callable, Dict
+import re
+from typing import Any, Callable, Dict, Optional
 
-class ValidationError(Exception):
-    pass
+class ValidatorRegistry:
+    """Dynamic validator storage for loosely coupled logic"""
+    _registry: Dict[str, Callable[[Any], bool]] = {}
 
-def validate_schema(schema: Dict[str, type]):
-    def decorator(func: Callable):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            full_args = {**dict(zip(func.__code__.co_varnames, args)), **kwargs}
-            for key, expected_type in schema.items():
-                if key in full_args and not isinstance(full_args[key], expected_type):
-                    raise ValidationError(f'Invalid type for {key}: expected {expected_type.__name__}')
-            return func(*args, **kwargs)
-        return wrapper
-    return decorator
+    @classmethod
+    def register(cls, name: str, func: Callable[[Any], bool]):
+        cls._registry[name] = func
 
-def sanitize_input(data: Any) -> Any:
-    if isinstance(data, str):
-        return ''.join(c for c in data if c.isalnum() or c in ' ._-').strip()
-    return data
+    @classmethod
+    def validate(cls, name: str, value: Any) -> bool:
+        return cls._registry.get(name, lambda _: False)(value)
 
-class InputProcessor:
-    def __init__(self, schema: Dict[str, type]):
-        self.schema = schema
+def initialize_validators():
+    ValidatorRegistry.register("email", lambda v: bool(re.match(r"[^@]+@[^@]+\.[^@]+", str(v))))
+    ValidatorRegistry.register("non_empty", lambda v: v is not None and len(str(v).strip()) > 0)
+    ValidatorRegistry.register("numeric", lambda v: str(v).replace(".", "", 1).isdigit())
 
-    def process_loop(self, items: list):
-        results = []
-        for item in items:
-            try:
-                clean_item = {k: sanitize_input(v) for k, v in item.items()}
-                for k, v in clean_item.items():
-                    if k in self.schema and not isinstance(v, self.schema[k]):
-                        raise ValidationError(f'Validation failed for {k}')
-                results.append(clean_item)
-            except (ValidationError, AttributeError):
-                continue
-        return results
+def validate_payload(data: Dict[str, Any], schema: Dict[str, str]) -> bool:
+    """Batch validation of payload against registered criteria"""
+    return all(ValidatorRegistry.validate(schema[k], data.get(k)) for k in schema if k in data)
+
+initialize_validators()
