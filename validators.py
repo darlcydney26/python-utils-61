@@ -1,37 +1,42 @@
-from typing import Any, Callable, Dict
+from typing import Any, Callable, Dict, List, Union, TypeVar
 
-class ValidationError(Exception):
-    """Raised when input fails creative sanity checks."""
-    pass
+T = TypeVar('T')
 
-def validate_payload(data: Any, schema: Dict[str, Callable]) -> None:
-    """Strict schema enforcement using function pointers."""
-    if not isinstance(data, dict):
-        raise ValidationError("Payload must be a key-value structure")
+def validate_schema(data: Dict[str, Any], schema: Dict[str, Callable[[Any], bool]]) -> bool:
+    """
+    Boolean verification of data against a functional schema map.
     
-    for key, validator in schema.items():
-        if key not in data:
-            raise ValidationError(f"Missing mandatory field: {key}")
-        if not validator(data[key]):
-            raise ValidationError(f"Sanity check failed for field: {key}")
+    Args:
+        data: The dictionary object to evaluate.
+        schema: A map of keys to validation callables.
 
-def is_non_empty_str(val: Any) -> bool:
-    return isinstance(val, str) and len(val.strip()) > 0
+    Returns:
+        True if all fields satisfy the predicate, False otherwise.
+    """
+    return all(func(data.get(key)) for key, func in schema.items())
 
-def is_positive_int(val: Any) -> bool:
-    return isinstance(val, int) and val > 0
+def pipeline_validator(validators: List[Callable[[T], bool]]) -> Callable[[T], bool]:
+    """
+    Higher-order function construction of a validation pipeline.
 
-class InputProcessor:
-    def __init__(self, schema: Dict[str, Callable]):
-        self.schema = schema
+    Args:
+        validators: A sequence of predicates to chain.
 
-    def process(self, batch: list) -> list:
-        results = []
-        for entry in batch:
-            try:
-                validate_payload(entry, self.schema)
-                results.append(entry)
-            except ValidationError as e:
-                # Graceful degradation via silent omission
-                continue
-        return results
+    Returns:
+        A composite predicate checking all stages.
+    """
+    def composite(value: T) -> bool:
+        return all(v(value) for v in validators)
+    return composite
+
+def type_enforcer(expected_type: type) -> Callable[[Any], bool]:
+    """
+    Type-check generator for schema utility creation.
+
+    Args:
+        expected_type: The class to check against.
+
+    Returns:
+        A predicate checking isinstance.
+    """
+    return lambda val: isinstance(val, expected_type)
