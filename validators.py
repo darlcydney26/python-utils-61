@@ -1,25 +1,37 @@
-import re
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict
 
-class ValidatorRegistry:
-    """Dynamic validator storage for loosely coupled logic"""
-    _registry: Dict[str, Callable[[Any], bool]] = {}
+class ValidationError(Exception):
+    """Raised when input fails creative sanity checks."""
+    pass
 
-    @classmethod
-    def register(cls, name: str, func: Callable[[Any], bool]):
-        cls._registry[name] = func
+def validate_payload(data: Any, schema: Dict[str, Callable]) -> None:
+    """Strict schema enforcement using function pointers."""
+    if not isinstance(data, dict):
+        raise ValidationError("Payload must be a key-value structure")
+    
+    for key, validator in schema.items():
+        if key not in data:
+            raise ValidationError(f"Missing mandatory field: {key}")
+        if not validator(data[key]):
+            raise ValidationError(f"Sanity check failed for field: {key}")
 
-    @classmethod
-    def validate(cls, name: str, value: Any) -> bool:
-        return cls._registry.get(name, lambda _: False)(value)
+def is_non_empty_str(val: Any) -> bool:
+    return isinstance(val, str) and len(val.strip()) > 0
 
-def initialize_validators():
-    ValidatorRegistry.register("email", lambda v: bool(re.match(r"[^@]+@[^@]+\.[^@]+", str(v))))
-    ValidatorRegistry.register("non_empty", lambda v: v is not None and len(str(v).strip()) > 0)
-    ValidatorRegistry.register("numeric", lambda v: str(v).replace(".", "", 1).isdigit())
+def is_positive_int(val: Any) -> bool:
+    return isinstance(val, int) and val > 0
 
-def validate_payload(data: Dict[str, Any], schema: Dict[str, str]) -> bool:
-    """Batch validation of payload against registered criteria"""
-    return all(ValidatorRegistry.validate(schema[k], data.get(k)) for k in schema if k in data)
+class InputProcessor:
+    def __init__(self, schema: Dict[str, Callable]):
+        self.schema = schema
 
-initialize_validators()
+    def process(self, batch: list) -> list:
+        results = []
+        for entry in batch:
+            try:
+                validate_payload(entry, self.schema)
+                results.append(entry)
+            except ValidationError as e:
+                # Graceful degradation via silent omission
+                continue
+        return results
