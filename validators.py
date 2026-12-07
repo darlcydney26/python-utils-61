@@ -1,42 +1,33 @@
-from typing import Any, Callable, Dict, List, Union, TypeVar
+import re
+from typing import Any, Callable, Dict
 
-T = TypeVar('T')
+def validate_schema(data: Dict[str, Any], schema: Dict[str, Callable]) -> bool:
+    """Checks if dictionary matches provided callable constraints."""
+    return all(key in data and validator(data[key]) for key, validator in schema.items())
 
-def validate_schema(data: Dict[str, Any], schema: Dict[str, Callable[[Any], bool]]) -> bool:
-    """
-    Boolean verification of data against a functional schema map.
-    
-    Args:
-        data: The dictionary object to evaluate.
-        schema: A map of keys to validation callables.
+def email_format_check(email: str) -> bool:
+    """Regex-based email pattern validation utility."""
+    pattern = r'^[\w\.-]+@[\w\.-]+\.\w+$'
+    return bool(re.match(pattern, email))
 
-    Returns:
-        True if all fields satisfy the predicate, False otherwise.
-    """
-    return all(func(data.get(key)) for key, func in schema.items())
+def range_checker(min_val: float, max_val: float) -> Callable[[float], bool]:
+    """Factory for boundary value checking closures."""
+    return lambda val: min_val <= val <= max_val
 
-def pipeline_validator(validators: List[Callable[[T], bool]]) -> Callable[[T], bool]:
-    """
-    Higher-order function construction of a validation pipeline.
+def type_enforcer(target_type: type) -> Callable[[Any], bool]:
+    """Functional wrapper for strict type verification."""
+    return lambda val: isinstance(val, target_type)
 
-    Args:
-        validators: A sequence of predicates to chain.
+def compose_validators(*validators: Callable) -> Callable[[Any], bool]:
+    """Logical conjunction of multiple validator functions."""
+    return lambda val: all(v(val) for v in validators)
 
-    Returns:
-        A composite predicate checking all stages.
-    """
-    def composite(value: T) -> bool:
-        return all(v(value) for v in validators)
-    return composite
-
-def type_enforcer(expected_type: type) -> Callable[[Any], bool]:
-    """
-    Type-check generator for schema utility creation.
-
-    Args:
-        expected_type: The class to check against.
-
-    Returns:
-        A predicate checking isinstance.
-    """
-    return lambda val: isinstance(val, expected_type)
+# Usage example for unusual pipeline validation
+if __name__ == '__main__':
+    user_schema = {
+        "email": email_format_check,
+        "age": range_checker(18, 99),
+        "status": type_enforcer(bool)
+    }
+    data = {"email": "dev@test.io", "age": 25, "status": True}
+    assert validate_schema(data, user_schema) is True
