@@ -1,30 +1,32 @@
-import collections
-from typing import Any, Iterable, Dict, Union
+import time
+import functools
+import random
+from typing import Callable, Any, Type
 
-def deep_flatten(items: Iterable) -> Iterable:
-    for item in items:
-        if isinstance(item, (list, tuple, set)):
-            yield from deep_flatten(item)
-        else:
-            yield item
+def retry(exceptions: tuple[Type[Exception], ...] = (Exception,), 
+          attempts: int = 3, 
+          delay: float = 1.0, 
+          backoff: float = 2.0) -> Callable:
+    """ decorator for exponential backoff network retries """
+    def decorator(func: Callable) -> Callable:
+        @functools.wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            current_delay = delay
+            for i in range(attempts):
+                try:
+                    return func(*args, **kwargs)
+                except exceptions as e:
+                    if i == attempts - 1:
+                        raise e
+                    time.sleep(current_delay + random.uniform(0, 0.1))
+                    current_delay *= backoff
+            return None
+        return wrapper
+    return decorator
 
-def auto_categorize(data: Iterable[Dict], key: str) -> Dict[Any, list]:
-    storage = collections.defaultdict(list)
-    for entry in data:
-        value = entry.get(key, 'unknown')
-        storage[value].append(entry)
-    return dict(storage)
-
-class DataPipeline:
-    def __init__(self, data: Iterable):
-        self.data = list(data)
-
-    def pipe(self, func, *args, **kwargs):
-        self.data = list(func(self.data, *args, **kwargs))
-        return self
-
-    def fetch(self):
-        return self.data
-
-def schema_enforcer(target: dict, schema: dict) -> dict:
-    return {k: target.get(k, default) for k, default in schema.items()}
+# Example usage for network calls
+@retry(exceptions=(ConnectionError, TimeoutError), attempts=4)
+def fetch_data(url: str) -> str:
+    import urllib.request
+    with urllib.request.urlopen(url, timeout=5) as response:
+        return response.read().decode('utf-8')
