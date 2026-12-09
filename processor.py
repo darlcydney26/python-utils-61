@@ -1,24 +1,49 @@
 import functools
-import collections
+import logging
+from typing import Callable, Any
 
-class DataProcessor:
-    def __init__(self, cache_size=128):
-        self._cache_size = cache_size
-        self._memo = collections.OrderedDict()
+logger = logging.getLogger(__name__)
 
-    def process_stream(self, data_stream):
-        return [self._cached_transform(item) for item in data_stream]
+class EdgeCaseRegistry:
+    def __init__(self):
+        self.handlers = {}
 
-    def _cached_transform(self, item):
-        if item in self._memo:
-            self._memo.move_to_end(item)
-            return self._memo[item]
-        
-        result = self._complex_logic(item)
-        self._memo[item] = result
-        if len(self._memo) > self._cache_size:
-            self._memo.popitem(last=False)
-        return result
+    def register(self, exception_type: type):
+        def decorator(func: Callable):
+            self.handlers[exception_type] = func
+            return func
+        return decorator
 
-    def _complex_logic(self, val):
-        return sum(pow(i, 3) for i in range(abs(val) % 100))
+    def execute(self, func: Callable, *args: Any, **kwargs: Any) -> Any:
+        try:
+            return func(*args, **kwargs)
+        except Exception as e:
+            handler = self.handlers.get(type(e))
+            if handler:
+                logger.warning(f"Intercepted edge case: {type(e).__name__}")
+                return handler(e)
+            raise
+
+registry = EdgeCaseRegistry()
+
+@registry.register(ValueError)
+def handle_value_error(e):
+    return None
+
+@registry.register(ZeroDivisionError)
+def handle_division(e):
+    return float('inf')
+
+def safe_process(func: Callable):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        return registry.execute(func, *args, **kwargs)
+    return wrapper
+
+if __name__ == '__main__':
+    @safe_process
+    def compute_data(x, y):
+        return x / y
+
+    result = compute_data(10, 0)
+    print(f"Computed result: {result}")
