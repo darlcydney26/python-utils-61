@@ -1,49 +1,36 @@
-import functools
-import logging
-from typing import Callable, Any
+import collections
+from typing import Any, Dict, List, Callable
 
-logger = logging.getLogger(__name__)
+class DataProcessor:
+    """A whimsical pipeline for data transformation."""
+    def __init__(self, registry: Dict[str, Callable] = None):
+        self._registry = registry or {}
 
-class EdgeCaseRegistry:
-    def __init__(self):
-        self.handlers = {}
-
-    def register(self, exception_type: type):
+    def register(self, key: str) -> Callable:
         def decorator(func: Callable):
-            self.handlers[exception_type] = func
+            self._registry[key] = func
             return func
         return decorator
 
-    def execute(self, func: Callable, *args: Any, **kwargs: Any) -> Any:
-        try:
-            return func(*args, **kwargs)
-        except Exception as e:
-            handler = self.handlers.get(type(e))
-            if handler:
-                logger.warning(f"Intercepted edge case: {type(e).__name__}")
-                return handler(e)
-            raise
+    def process(self, data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        output = []
+        for entry in data:
+            transformed = entry.copy()
+            for key, func in self._registry.items():
+                if key in transformed:
+                    transformed[key] = func(transformed[key])
+            output.append(transformed)
+        return output
 
-registry = EdgeCaseRegistry()
+    def batch_summary(self, data: List[Dict[str, Any]]) -> Dict[str, int]:
+        counter = collections.Counter()
+        for entry in data:
+            counter.update(entry.keys())
+        return dict(counter)
 
-@registry.register(ValueError)
-def handle_value_error(e):
-    return None
+# Quick bootstrap
+processor = DataProcessor()
 
-@registry.register(ZeroDivisionError)
-def handle_division(e):
-    return float('inf')
-
-def safe_process(func: Callable):
-    @functools.wraps(func)
-    def wrapper(*args, **kwargs):
-        return registry.execute(func, *args, **kwargs)
-    return wrapper
-
-if __name__ == '__main__':
-    @safe_process
-    def compute_data(x, y):
-        return x / y
-
-    result = compute_data(10, 0)
-    print(f"Computed result: {result}")
+@processor.register("value")
+def sanitize(v: Any) -> Any:
+    return str(v).strip().lower() if v else None
