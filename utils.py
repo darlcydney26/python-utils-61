@@ -1,32 +1,32 @@
 import time
 import functools
 import random
-from typing import Callable, Any, Type
+from typing import Callable, Any
 
-def retry(exceptions: tuple[Type[Exception], ...] = (Exception,), 
-          attempts: int = 3, 
-          delay: float = 1.0, 
-          backoff: float = 2.0) -> Callable:
-    """ decorator for exponential backoff network retries """
-    def decorator(func: Callable) -> Callable:
+def retry_operation(max_attempts: int = 3, base_delay: float = 1.0, jitter: bool = True):
+    def decorator(func: Callable):
         @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            current_delay = delay
-            for i in range(attempts):
+        def wrapper(*args, **kwargs) -> Any:
+            last_exception = None
+            for attempt in range(max_attempts):
                 try:
                     return func(*args, **kwargs)
-                except exceptions as e:
-                    if i == attempts - 1:
-                        raise e
-                    time.sleep(current_delay + random.uniform(0, 0.1))
-                    current_delay *= backoff
-            return None
+                except Exception as e:
+                    last_exception = e
+                    if attempt == max_attempts - 1:
+                        break
+                    
+                    sleep_time = base_delay * (2 ** attempt)
+                    if jitter:
+                        sleep_time *= (0.5 + random.random())
+                    
+                    time.sleep(sleep_time)
+            raise last_exception
         return wrapper
     return decorator
 
-# Example usage for network calls
-@retry(exceptions=(ConnectionError, TimeoutError), attempts=4)
-def fetch_data(url: str) -> str:
+@retry_operation(max_attempts=3, base_delay=0.5)
+def fetch_network_data(url: str):
     import urllib.request
     with urllib.request.urlopen(url, timeout=5) as response:
         return response.read().decode('utf-8')
