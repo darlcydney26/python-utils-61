@@ -1,33 +1,41 @@
-import re
-from typing import Any, Callable, Dict
+import functools
+from typing import Any, Callable
 
-def validate_schema(data: Dict[str, Any], schema: Dict[str, Callable]) -> bool:
-    """Checks if dictionary matches provided callable constraints."""
-    return all(key in data and validator(data[key]) for key, validator in schema.items())
+CACHE_SIZE = 1024
+_FAST_VALIDATOR_MEMO = {}
 
-def email_format_check(email: str) -> bool:
-    """Regex-based email pattern validation utility."""
-    pattern = r'^[\w\.-]+@[\w\.-]+\.\w+$'
-    return bool(re.match(pattern, email))
+def memoized_validator(func: Callable) -> Callable:
+    @functools.wraps(func)
+    def wrapper(value: Any) -> bool:
+        key = (func.__name__, value)
+        if key not in _FAST_VALIDATOR_MEMO:
+            if len(_FAST_VALIDATOR_MEMO) >= CACHE_SIZE:
+                _FAST_VALIDATOR_MEMO.clear()
+            _FAST_VALIDATOR_MEMO[key] = func(value)
+        return _FAST_VALIDATOR_MEMO[key]
+    return wrapper
 
-def range_checker(min_val: float, max_val: float) -> Callable[[float], bool]:
-    """Factory for boundary value checking closures."""
-    return lambda val: min_val <= val <= max_val
+@memoized_validator
+def is_alphanumeric(value: str) -> bool:
+    if not isinstance(value, str):
+        return False
+    return value.isalnum()
 
-def type_enforcer(target_type: type) -> Callable[[Any], bool]:
-    """Functional wrapper for strict type verification."""
-    return lambda val: isinstance(val, target_type)
+@memoized_validator
+def is_positive_int(value: Any) -> bool:
+    try:
+        return int(value) > 0
+    except (ValueError, TypeError):
+        return False
 
-def compose_validators(*validators: Callable) -> Callable[[Any], bool]:
-    """Logical conjunction of multiple validator functions."""
-    return lambda val: all(v(val) for v in validators)
-
-# Usage example for unusual pipeline validation
-if __name__ == '__main__':
-    user_schema = {
-        "email": email_format_check,
-        "age": range_checker(18, 99),
-        "status": type_enforcer(bool)
-    }
-    data = {"email": "dev@test.io", "age": 25, "status": True}
-    assert validate_schema(data, user_schema) is True
+class ValidatorRegistry:
+    __slots__ = ('registry',)
+    def __init__(self):
+        self.registry = { 
+            'alpha': is_alphanumeric, 
+            'pos': is_positive_int 
+        }
+    
+    def validate(self, kind: str, value: Any) -> bool:
+        validator = self.registry.get(kind)
+        return validator(value) if validator else False
