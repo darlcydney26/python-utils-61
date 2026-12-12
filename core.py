@@ -1,34 +1,37 @@
-import json
-import os
-from typing import Any, Dict
+from functools import lru_cache
+import sys
 
-class ConfigLoader:
-    def __init__(self, defaults: Dict[str, Any] = None):
-        self._data = defaults or {}
+class FastMemoRegistry:
+    __slots__ = ('_cache', '_hits')
+    
+    def __init__(self):
+        self._cache = {}
+        self._hits = 0
 
-    def load(self, path: str) -> None:
-        if os.path.exists(path):
-            with open(path, 'r') as f:
-                try:
-                    self._data.update(json.load(f))
-                except json.JSONDecodeError:
-                    pass
+    @lru_cache(maxsize=4096)
+    def resolve_path(self, path_str: str) -> tuple:
+        return tuple(path_str.strip('/').split('/'))
 
-    def __getattr__(self, name: str) -> Any:
-        if name in self._data:
-            return self._data[name]
-        raise AttributeError(f'Config key {name} not found')
+    def memoized_transform(self, func):
+        cache = self._cache
+        
+        def wrapper(*args, **kwargs):
+            key = (args, frozenset(kwargs.items()))
+            if key in cache:
+                self._hits += 1
+                return cache[key]
+            result = func(*args, **kwargs)
+            cache[key] = result
+            return result
+        return wrapper
 
-    def __getitem__(self, key: str) -> Any:
-        return self._data.get(key)
+    def flush(self):
+        self._cache.clear()
+        self.resolve_path.cache_clear()
 
-    def __repr__(self) -> str:
-        return f"<ConfigLoader keys={list(self._data.keys())}>"
+registry = FastMemoRegistry()
 
-# Dynamic proxy implementation
-def create_config(defaults: Dict[str, Any] = None) -> ConfigLoader:
-    return ConfigLoader(defaults or {})
+def optimized_dispatch(func):
+    return registry.memoized_transform(func)
 
-if __name__ == '__main__':
-    cfg = create_config({'host': 'localhost', 'port': 8080})
-    print(f"Active config: {cfg.host}:{cfg.port}")
+setattr(sys.modules[__name__], 'registry', registry)
