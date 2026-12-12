@@ -1,32 +1,37 @@
-import time
 import functools
-import random
-from typing import Callable, Any
+from typing import Any, Callable, Dict, List
 
-def retry_operation(max_attempts: int = 3, base_delay: float = 1.0, jitter: bool = True):
-    def decorator(func: Callable):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs) -> Any:
-            last_exception = None
-            for attempt in range(max_attempts):
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    last_exception = e
-                    if attempt == max_attempts - 1:
-                        break
-                    
-                    sleep_time = base_delay * (2 ** attempt)
-                    if jitter:
-                        sleep_time *= (0.5 + random.random())
-                    
-                    time.sleep(sleep_time)
-            raise last_exception
-        return wrapper
-    return decorator
+def deep_morph(data: Any, transformer: Callable[[Any], Any]) -> Any:
+    """Recursively transform nested data structures."""
+    if isinstance(data, dict):
+        return {k: deep_morph(v, transformer) for k, v in data.items()}
+    elif isinstance(data, list):
+        return [deep_morph(i, transformer) for i in data]
+    return transformer(data)
 
-@retry_operation(max_attempts=3, base_delay=0.5)
-def fetch_network_data(url: str):
-    import urllib.request
-    with urllib.request.urlopen(url, timeout=5) as response:
-        return response.read().decode('utf-8')
+class DataPipeline:
+    def __init__(self, data: Any):
+        self._data = data
+
+    def apply(self, *funcs: Callable[[Any], Any]) -> 'DataPipeline':
+        for f in funcs:
+            self._data = deep_morph(self._data, f)
+        return self
+
+    def collect(self) -> Any:
+        return self._data
+
+def sanitize_input(value: Any) -> Any:
+    if isinstance(value, str):
+        return value.strip().lower()
+    return value
+
+def cast_numeric(value: Any) -> Any:
+    try:
+        return float(value) if str(value).replace('.', '', 1).isdigit() else value
+    except ValueError:
+        return value
+
+# Example usage:
+# pipeline = DataPipeline({"a": [" 1.0 ", "2"], "b": "  TEST  "})
+# result = pipeline.apply(sanitize_input, cast_numeric).collect()
