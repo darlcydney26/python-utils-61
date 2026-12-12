@@ -1,36 +1,37 @@
-import collections
-from typing import Any, Dict, List, Callable
+import functools
+from typing import Any, Callable, Dict, List, Union
 
-class DataProcessor:
-    """A whimsical pipeline for data transformation."""
-    def __init__(self, registry: Dict[str, Callable] = None):
-        self._registry = registry or {}
+class DataFlux:
+    def __init__(self, pipeline: List[Callable] = None):
+        self.pipeline = pipeline or []
 
-    def register(self, key: str) -> Callable:
-        def decorator(func: Callable):
-            self._registry[key] = func
-            return func
-        return decorator
+    def add_step(self, func: Callable):
+        self.pipeline.append(func)
+        return self
 
-    def process(self, data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        output = []
-        for entry in data:
-            transformed = entry.copy()
-            for key, func in self._registry.items():
-                if key in transformed:
-                    transformed[key] = func(transformed[key])
-            output.append(transformed)
-        return output
+    def execute(self, data: Any) -> Any:
+        return functools.reduce(lambda acc, f: f(acc), self.pipeline, data)
 
-    def batch_summary(self, data: List[Dict[str, Any]]) -> Dict[str, int]:
-        counter = collections.Counter()
-        for entry in data:
-            counter.update(entry.keys())
-        return dict(counter)
+def sanitize_payload(data: Union[Dict, List]) -> Union[Dict, List]:
+    if isinstance(data, dict):
+        return {str(k).strip().lower(): sanitize_payload(v) for k, v in data.items()}
+    if isinstance(data, list):
+        return [sanitize_payload(i) for i in data]
+    return str(data).strip()
 
-# Quick bootstrap
-processor = DataProcessor()
+def batch_process(data_list: List[Any], transform: Callable) -> List[Any]:
+    return list(map(transform, data_list))
 
-@processor.register("value")
-def sanitize(v: Any) -> Any:
-    return str(v).strip().lower() if v else None
+def structure_enforcer(schema: Dict[str, type]) -> Callable:
+    def decorator(func: Callable):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            result = func(*args, **kwargs)
+            if not isinstance(result, dict):
+                raise ValueError('Output must be a dictionary')
+            for key, expected_type in schema.items():
+                if not isinstance(result.get(key), expected_type):
+                    result[key] = expected_type()
+            return result
+        return wrapper
+    return decorator
