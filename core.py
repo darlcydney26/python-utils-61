@@ -1,26 +1,34 @@
-import logging
+import json
+import os
+from typing import Any, Dict
 
-def validate_payload(data):
-    if not isinstance(data, dict):
-        raise TypeError(f"Payload must be dict, got {type(data).__name__}")
-    if 'id' not in data:
-        raise ValueError("Missing mandatory field: id")
-    return True
+class ConfigLoader:
+    def __init__(self, defaults: Dict[str, Any] = None):
+        self._data = defaults or {}
 
-def process_stream(data_stream):
-    logging.basicConfig(level=logging.INFO)
-    logger = logging.getLogger('python-utils-61')
-    
-    for item in data_stream:
-        try:
-            if validate_payload(item):
-                logger.info(f"Processing item {item.get('id')}")
-                yield item.get('value', 0) * 2
-        except (TypeError, ValueError) as e:
-            logger.error(f"Discarding invalid input: {e}")
-            continue
+    def load(self, path: str) -> None:
+        if os.path.exists(path):
+            with open(path, 'r') as f:
+                try:
+                    self._data.update(json.load(f))
+                except json.JSONDecodeError:
+                    pass
 
-if __name__ == "__main__":
-    raw_data = [{'id': 1, 'value': 10}, "invalid", {'id': 2}, {'id': 3, 'value': 20}]
-    results = list(process_stream(raw_data))
-    print(f"Processed results: {results}")
+    def __getattr__(self, name: str) -> Any:
+        if name in self._data:
+            return self._data[name]
+        raise AttributeError(f'Config key {name} not found')
+
+    def __getitem__(self, key: str) -> Any:
+        return self._data.get(key)
+
+    def __repr__(self) -> str:
+        return f"<ConfigLoader keys={list(self._data.keys())}>"
+
+# Dynamic proxy implementation
+def create_config(defaults: Dict[str, Any] = None) -> ConfigLoader:
+    return ConfigLoader(defaults or {})
+
+if __name__ == '__main__':
+    cfg = create_config({'host': 'localhost', 'port': 8080})
+    print(f"Active config: {cfg.host}:{cfg.port}")
