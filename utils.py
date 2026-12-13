@@ -1,37 +1,46 @@
 import functools
-from typing import Any, Callable, Dict, List
+import time
+import itertools
+from typing import Callable, Any, Iterable, List
 
-def deep_morph(data: Any, transformer: Callable[[Any], Any]) -> Any:
-    """Recursively transform nested data structures."""
-    if isinstance(data, dict):
-        return {k: deep_morph(v, transformer) for k, v in data.items()}
-    elif isinstance(data, list):
-        return [deep_morph(i, transformer) for i in data]
-    return transformer(data)
+def pipe(data: Any, *funcs: Callable) -> Any:
+    return functools.reduce(lambda acc, f: f(acc), funcs, data)
 
-class DataPipeline:
-    def __init__(self, data: Any):
-        self._data = data
+def chunk(iterable: Iterable, size: int) -> Iterable:
+    it = iter(iterable)
+    return iter(lambda: tuple(itertools.islice(it, size)), ())
 
-    def apply(self, *funcs: Callable[[Any], Any]) -> 'DataPipeline':
-        for f in funcs:
-            self._data = deep_morph(self._data, f)
-        return self
+def throttle(seconds: float):
+    def decorator(func: Callable):
+        last_called = [0.0]
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            elapsed = time.time() - last_called[0]
+            if elapsed < seconds:
+                time.sleep(seconds - elapsed)
+            result = func(*args, **kwargs)
+            last_called[0] = time.time()
+            return result
+        return wrapper
+    return decorator
 
-    def collect(self) -> Any:
-        return self._data
+def flatten(nested: Iterable) -> List[Any]:
+    result = []
+    for item in nested:
+        if isinstance(item, (list, tuple)):
+            result.extend(flatten(item))
+        else:
+            result.append(item)
+    return result
 
-def sanitize_input(value: Any) -> Any:
-    if isinstance(value, str):
-        return value.strip().lower()
-    return value
+def compose(*funcs: Callable) -> Callable:
+    return lambda x: functools.reduce(lambda v, f: f(v), reversed(funcs), x)
 
-def cast_numeric(value: Any) -> Any:
-    try:
-        return float(value) if str(value).replace('.', '', 1).isdigit() else value
-    except ValueError:
-        return value
-
-# Example usage:
-# pipeline = DataPipeline({"a": [" 1.0 ", "2"], "b": "  TEST  "})
-# result = pipeline.apply(sanitize_input, cast_numeric).collect()
+def memoize_once(func: Callable) -> Callable:
+    cache = {}
+    @functools.wraps(func)
+    def wrapper(*args):
+        if args not in cache:
+            cache[args] = func(*args)
+        return cache[args]
+    return wrapper
