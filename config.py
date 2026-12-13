@@ -1,29 +1,41 @@
-import json
 import os
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
-class ConfigLoader:
-    """Dynamic configuration loader with fallback defaults."""
-    def __init__(self, defaults: Dict[str, Any]):
-        self.data = defaults
+class DynamicConfig(dict):
+    def __getattr__(self, key: str) -> Any:
+        try:
+            val = self[key]
+            if isinstance(val, dict) and not isinstance(val, DynamicConfig):
+                self[key] = DynamicConfig(val)
+            return self[key]
+        except KeyError as e:
+            raise AttributeError(f"Configuration key not found: {e}") from e
 
-    def load(self, filepath: str) -> 'ConfigLoader':
-        if os.path.exists(filepath):
-            with open(filepath, 'r') as f:
+    def __setattr__(self, key: str, value: Any) -> None:
+        self[key] = value
+
+def load_env_config(prefix: str = "PYUTIL_") -> DynamicConfig:
+    config = DynamicConfig()
+    for env_key, env_value in os.environ.items():
+        if env_key.startswith(prefix):
+            clean_key = env_key[len(prefix):].lower()
+            parts = clean_key.split("__")
+            d = config
+            for part in parts[:-1]:
+                if part not in d:
+                    d[part] = DynamicConfig()
+                d = d[part]
+            try:
+                if env_value.lower() in ("true", "false"):
+                    parsed_value: Any = env_value.lower() == "true"
+                else:
+                    parsed_value = int(env_value)
+            except ValueError:
                 try:
-                    self.data.update(json.load(f))
-                except json.JSONDecodeError:
-                    pass
-        return self
+                    parsed_value = float(env_value)
+                except ValueError:
+                    parsed_value = env_value
+            d[parts[-1]] = parsed_value
+    return config
 
-    def __getattr__(self, name: str) -> Any:
-        return self.data.get(name)
-
-    def __getitem__(self, key: str) -> Any:
-        return self.data[key]
-
-    def __repr__(self) -> str:
-        return f"Config({self.data})"
-
-def get_config(path: str, defaults: Dict[str, Any] = None) -> ConfigLoader:
-    return ConfigLoader(defaults or {}).load(path)
+active_config = load_env_config()
