@@ -1,41 +1,35 @@
 import os
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
-class DynamicConfig(dict):
-    def __getattr__(self, key: str) -> Any:
+class AppConfig:
+    _storage: Dict[str, Any] = {}
+
+    def __init__(self, prefix: str = 'APP_'):
+        self.prefix = prefix
+        self._load_env()
+
+    def _load_env(self) -> None:
+        for key, value in os.environ.items():
+            if key.startswith(self.prefix):
+                clean_key = key[len(self.prefix):].lower()
+                self._storage[clean_key] = self._coerce(value)
+
+    @staticmethod
+    def _coerce(val: str) -> Any:
+        if val.lower() in ('true', 'yes'): return True
+        if val.lower() in ('false', 'no'): return False
         try:
-            val = self[key]
-            if isinstance(val, dict) and not isinstance(val, DynamicConfig):
-                self[key] = DynamicConfig(val)
-            return self[key]
-        except KeyError as e:
-            raise AttributeError(f"Configuration key not found: {e}") from e
+            return int(val)
+        except ValueError:
+            return val
 
-    def __setattr__(self, key: str, value: Any) -> None:
-        self[key] = value
+    def __getattr__(self, name: str) -> Any:
+        return self._storage.get(name.lower())
 
-def load_env_config(prefix: str = "PYUTIL_") -> DynamicConfig:
-    config = DynamicConfig()
-    for env_key, env_value in os.environ.items():
-        if env_key.startswith(prefix):
-            clean_key = env_key[len(prefix):].lower()
-            parts = clean_key.split("__")
-            d = config
-            for part in parts[:-1]:
-                if part not in d:
-                    d[part] = DynamicConfig()
-                d = d[part]
-            try:
-                if env_value.lower() in ("true", "false"):
-                    parsed_value: Any = env_value.lower() == "true"
-                else:
-                    parsed_value = int(env_value)
-            except ValueError:
-                try:
-                    parsed_value = float(env_value)
-                except ValueError:
-                    parsed_value = env_value
-            d[parts[-1]] = parsed_value
-    return config
+    def __getitem__(self, name: str) -> Any:
+        return self._storage.get(name.lower())
 
-active_config = load_env_config()
+def get_config() -> AppConfig:
+    if not hasattr(get_config, '_instance'):
+        get_config._instance = AppConfig()
+    return get_config._instance
