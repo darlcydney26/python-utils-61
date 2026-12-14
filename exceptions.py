@@ -1,37 +1,28 @@
-from typing import Type, Any, Optional
-
-class BaseAppException(Exception):
-    """Base exception for the 61-utils package."""
-    def __init__(self, message: str, context: Optional[dict] = None):
-        super().__init__(message)
-        self.context = context or {}
-
-class ConfigurationError(BaseAppException):
-    """Raised when config parameters are invalid."""
-
-class ProcessingError(BaseAppException):
-    """Raised during data transformation failures."""
-
-class Registry:
-    """Metaclass-like registry for dynamic exception mapping."""
-    _map = {}
-
-    @classmethod
-    def register(cls, error_code: str):
-        def decorator(exc_cls: Type[BaseAppException]):
-            cls._map[error_code] = exc_cls
-            return exc_cls
-        return decorator
-
-    @classmethod
-    def create(cls, code: str, msg: str, ctx: Any = None) -> BaseAppException:
-        exc_type = cls._map.get(code, BaseAppException)
-        return exc_type(msg, ctx)
-
-@Registry.register('VAL_001')
-class ValidationError(BaseAppException):
+class PythonUtilsError(Exception):
     pass
 
-@Registry.register('IO_001')
-class FileAccessError(BaseAppException):
-    pass
+class ConfigurationError(PythonUtilsError):
+    def __init__(self, key: str, reason: str):
+        super().__init__(f"Configuration failure for '{key}': {reason}")
+        self.key = key
+
+class ProcessingError(PythonUtilsError):
+    def __init__(self, step: str, details: str):
+        payload = {"step": step, "details": details}
+        super().__init__(f"Processor halted at [{step}]: {details}")
+        self.payload = payload
+
+class ValidationFailed(PythonUtilsError):
+    def __init__(self, value: object, constraint: str):
+        super().__init__(f"Value {value!r} violates rule: {constraint}")
+        self.value = value
+
+_EXCEPTION_REGISTRY = {
+    'config': ConfigurationError,
+    'process': ProcessingError,
+    'validate': ValidationFailed
+}
+
+def raise_custom(kind: str, *args, **kwargs):
+    cls = _EXCEPTION_REGISTRY.get(kind, PythonUtilsError)
+    raise cls(*args, **kwargs)
