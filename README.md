@@ -1,13 +1,13 @@
 # python-utils-61
 
-`python-utils-61` is a curated collection of high-performance utility functions designed to streamline repetitive Python development tasks. It focuses on reducing boilerplate code in data processing, file system management, and string manipulation.
+A lightweight collection of utility functions designed to streamline repetitive Python development tasks. This library focuses on performance, readability, and minimizing boilerplate code in everyday scripting.
 
 ## Features
 
-*   **Robust File Operations:** Advanced wrappers for cross-platform path handling, directory synchronization, and recursive file filtering.
-*   **Data Formatting Helpers:** Efficient tools for sanitizing JSON structures, converting complex nested dictionaries to CSV, and enforcing schema validation.
-*   **Time & Performance Utilities:** Easy-to-use decorators for function execution timing and memory usage profiling in production environments.
-*   **Type-Safe String Sanitization:** A suite of regex-based utilities for cleaning user input, slugifying text, and enforcing character encoding standards.
+*   **File System Helpers:** Simplified wrappers for directory traversal, recursive file searching, and atomic file writes.
+*   **Data Processing:** Robust decorators for timing function execution and memoization with optional TTL (Time-To-Live).
+*   **String Manipulation:** Advanced cleaning utilities, including slugify methods and regex-based sensitive data masking.
+*   **Configuration Manager:** A thread-safe singleton pattern for loading and merging environment variables or multi-format config files.
 
 ## Installation
 
@@ -17,30 +17,32 @@ Install the package via pip:
 pip install python-utils-61
 ```
 
-For development mode:
+Or add it to your `requirements.txt`:
 
-```bash
-git clone https://github.com/Developer/python-utils-61.git
-cd python-utils-61
-pip install -e .
+```text
+python-utils-61>=1.0.0
 ```
 
-## Usage
+## Basic Usage
 
-Import the desired module to begin accelerating your workflow. Below is a quick example of the performance timer:
+The following example demonstrates how to use the timing decorator and the file search utility:
 
 ```python
-from python_utils_61.perf import time_execution
+from pyutils61.decorators import time_execution
+from pyutils61.fs import find_files
 
+# Measure execution time of a specific task
 @time_execution
-def heavy_process():
-    return [i**2 for i in range(1000000)]
+def process_data():
+    files = find_files('./data', pattern='*.csv')
+    return f"Processed {len(files)} files."
 
-# Console output: "heavy_process executed in 0.084s"
-heavy_process()
+print(process_data())
 ```
 
-For comprehensive details on all available modules, refer to the [documentation directory](./docs/).
+## Contributing
+
+Contributions are welcome! Please open an issue or submit a pull request if you have suggestions for new utilities or improvements to existing ones. Ensure that all new code includes corresponding unit tests in the `/tests` directory.
 
 ## License
 
