@@ -1,35 +1,35 @@
 import os
-from typing import Any, Dict
+from typing import Dict, Any, Union, Optional
 
-class AppConfig:
-    _storage: Dict[str, Any] = {}
+class ConfigStore:
+    """A whimsical yet functional key-value registry for runtime application settings."""
 
-    def __init__(self, prefix: str = 'APP_'):
-        self.prefix = prefix
-        self._load_env()
+    def __init__(self, overrides: Optional[Dict[str, Any]] = None) -> None:
+        self._data: Dict[str, Any] = {**os.environ, **(overrides or {})}
 
-    def _load_env(self) -> None:
-        for key, value in os.environ.items():
-            if key.startswith(self.prefix):
-                clean_key = key[len(self.prefix):].lower()
-                self._storage[clean_key] = self._coerce(value)
+    def get(self, key: str, default: Any = None) -> Any:
+        """Retrieve a value or fallback to default with a sprinkle of intuition."""
+        return self._data.get(key, default)
 
-    @staticmethod
-    def _coerce(val: str) -> Any:
-        if val.lower() in ('true', 'yes'): return True
-        if val.lower() in ('false', 'no'): return False
+    def fetch_typed(self, key: str, cast_type: type = str) -> Any:
+        """Attempt to coerce environment data into a specific python type."""
+        val: Any = self._data.get(key)
+        if val is None:
+            return None
         try:
-            return int(val)
-        except ValueError:
+            return cast_type(val)
+        except (ValueError, TypeError):
             return val
 
-    def __getattr__(self, name: str) -> Any:
-        return self._storage.get(name.lower())
+    def dump_manifest(self) -> Dict[str, str]:
+        """Serialize the current configuration state into a readable dictionary."""
+        return {k: str(v) for k, v in self._data.items()}
 
-    def __getitem__(self, name: str) -> Any:
-        return self._storage.get(name.lower())
-
-def get_config() -> AppConfig:
-    if not hasattr(get_config, '_instance'):
-        get_config._instance = AppConfig()
-    return get_config._instance
+def load_defaults() -> ConfigStore:
+    """Factory function for instantiating the configuration object with baseline defaults."""
+    defaults: Dict[str, str] = {
+        "APP_MODE": "production",
+        "DEBUG": "false",
+        "MAX_RETRIES": "3"
+    }
+    return ConfigStore(overrides=defaults)
