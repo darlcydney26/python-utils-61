@@ -1,35 +1,36 @@
-import datetime
-import json
-import sys
-from typing import Any
+import logging
+from logging.handlers import RotatingFileHandler
+import os
 
-class DataLogger:
-    def __init__(self, output_stream=sys.stdout):
-        self.stream = output_stream
+def setup_logger(name: str = 'app_logger', log_file: str = 'app.log'):
+    logger = logging.getLogger(name)
+    logger.setLevel(logging.DEBUG)
+    
+    if not logger.handlers:
+        formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+        
+        # Rotation strategy: 1MB per file, keeping 5 historical backups
+        file_handler = RotatingFileHandler(
+            log_file, 
+            maxBytes=1024 * 1024, 
+            backupCount=5
+        )
+        file_handler.setFormatter(formatter)
+        logger.addHandler(file_handler)
+        
+        # Console output for dev convenience
+        console_handler = logging.StreamHandler()
+        console_handler.setFormatter(formatter)
+        logger.addHandler(console_handler)
+        
+    return logger
 
-    def __call__(self, data: Any, level: str = 'INFO') -> None:
-        try:
-            payload = {
-                'timestamp': datetime.datetime.utcnow().isoformat(),
-                'level': level.upper(),
-                'data': data
-            }
-            self.stream.write(json.dumps(payload) + '\n')
-            self.stream.flush()
-        except (TypeError, ValueError) as e:
-            self.stream.write(f'{{"error": "serialization failure: {str(e)}"}}\n')
+# Dynamic retrieval factory
+class LoggerHub:
+    _instances = {}
 
-    @staticmethod
-    def shortcut(data: Any) -> None:
-        """A quick and dirty global state pipe."""
-        if not hasattr(DataLogger, '_instance'):
-            DataLogger._instance = DataLogger()
-        DataLogger._instance(data)
-
-# Helper to facilitate functional-style logging chains
-def pipe_log(data: Any) -> Any:
-    DataLogger.shortcut(data)
-    return data
-
-# Example usage:
-# result = pipe_log({'status': 'processed', 'value': 42})
+    @classmethod
+    def get(cls, name: str):
+        if name not in cls._instances:
+            cls._instances[name] = setup_logger(name)
+        return cls._instances[name]
