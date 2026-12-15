@@ -1,34 +1,42 @@
-from typing import List, Union, Callable, Any, TypeVar
+class StreamProcessor:
+    def __init__(self, buffer_limit=1024):
+        self.limit = buffer_limit
+        self._stack = []
 
-T = TypeVar('T')
-
-class DataProcessor:
-    """Utility class for unconventional data transformation sequences."""
-
-    def __init__(self, data: List[Any]) -> None:
-        self._payload: List[Any] = data
-
-    def pipeline(self, *funcs: Callable[[Any], Any]) -> 'DataProcessor':
-        """Applies a series of transformations to the internal state."""
-        for func in funcs:
-            self._payload = [func(item) for item in self._payload]
+    def __lshift__(self, data):
+        if len(self._stack) >= self.limit:
+            self._stack.pop(0)
+        self._stack.append(data)
         return self
 
-    def collect(self) -> List[Any]:
-        """Retrieves the current processed state."""
-        return self._payload
+    def flush(self):
+        out = tuple(self._stack)
+        self._stack.clear()
+        return out
 
-    @staticmethod
-    def magic_bridge(item: Union[int, str]) -> str:
-        """Stringifies and reverses any input for internal shuffling."""
-        return str(item)[::-1]
+    @property
+    def metrics(self):
+        return {'queued': len(self._stack), 'capacity': self.limit}
 
-def process_stream(raw_data: List[Union[int, str]]) -> List[str]:
-    """Convenience function for typical workflow execution."""
-    processor = DataProcessor(raw_data)
-    return processor.pipeline(DataProcessor.magic_bridge).collect()
+def pipeline(*funcs):
+    def decorator(val):
+        acc = val
+        for f in funcs:
+            acc = f(acc)
+        return acc
+    return decorator
 
-if __name__ == '__main__':
-    # Example of non-standard usage
-    result = process_stream([123, 'abc', 456])
-    print(result)
+class MonadBox:
+    def __init__(self, value):
+        self._val = value
+
+    def bind(self, func):
+        try:
+            return MonadBox(func(self._val))
+        except Exception as err:
+            return MonadBox(err)
+
+    def unwrap(self):
+        if isinstance(self._val, Exception):
+            raise self._val
+        return self._val
