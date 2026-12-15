@@ -1,28 +1,36 @@
-import time
-import functools
-import random
+from functools import lru_cache
+import sys
 
-def retry_network_op(max_attempts=3, base_delay=1):
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            attempts = 0
-            while attempts < max_attempts:
-                try:
-                    return func(*args, **kwargs)
-                except (ConnectionError, TimeoutError) as e:
-                    attempts += 1
-                    if attempts >= max_attempts:
-                        raise e
-                    sleep_time = (base_delay * (2 ** (attempts - 1))) + (random.random() * 0.1)
-                    time.sleep(sleep_time)
-        return wrapper
-    return decorator
+class FastRegistry:
+    __slots__ = ('_store', '_cache_hits')
+    
+    def __init__(self):
+        self._store = {}
+        self._cache_hits = 0
 
-class NetworkSession:
-    @retry_network_op(max_attempts=4)
-    def fetch(self, url):
-        # Simulation of jittery network environment
-        if random.random() < 0.7:
-            raise ConnectionError(f"Failed to reach {url}")
-        return f"Data from {url}"
+    @lru_cache(maxsize=1024)
+    def resolve(self, key: str) -> str:
+        self._cache_hits += 1
+        if key in self._store:
+            return self._store[key]
+        return sys.intern(key)
+
+    def register(self, key: str, value: str) -> None:
+        self._store[key] = sys.intern(value)
+        self.resolve.cache_clear()
+
+    @property
+    def efficiency(self) -> float:
+        total = max(1, len(self._store))
+        return self._cache_hits / total
+
+_global_registry = FastRegistry()
+
+def optimize_lookup(func):
+    def wrapper(*args, **kwargs):
+        cache_key = str(args) + str(kwargs)
+        return _global_registry.resolve(cache_key) or func(*args, **kwargs)
+    return wrapper
+
+def batch_process(items):
+    return [sys.intern(str(item)) for item in items if item]
