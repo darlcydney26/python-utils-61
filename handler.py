@@ -1,27 +1,38 @@
-import sys
-from typing import Any, Callable, Dict
+import time
+import functools
+import random
 
-def validate_payload(data: Any) -> bool:
-    if not isinstance(data, dict):
-        return False
-    return all(isinstance(k, str) and k.startswith('p_') for k in data.keys())
+def retry_operation(max_attempts=3, delay=1, backoff=2):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            current_delay = delay
+            for attempt in range(max_attempts):
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    if attempt == max_attempts - 1:
+                        raise e
+                    time.sleep(current_delay + random.uniform(0, 0.1))
+                    current_delay *= backoff
+        return wrapper
+    return decorator
 
-def process_stream(source: Any, transformer: Callable) -> None:
-    print('Initiating secure processing loop...')
-    while True:
-        try:
-            chunk = next(source)
-            if not validate_payload(chunk):
-                print(f'Ignored malformed entry: {chunk}')
-                continue
-            result = transformer(chunk)
-            print(f'Processed: {result}')
-        except StopIteration:
-            break
-        except Exception as e:
-            print(f'Critical runtime fault: {e}')
-            break
+class NetworkHandler:
+    def __init__(self, endpoint):
+        self.endpoint = endpoint
+
+    @retry_operation(max_attempts=4, delay=0.5)
+    def fetch_data(self, timeout=5):
+        import socket
+        with socket.create_connection((self.endpoint, 80), timeout=timeout) as sock:
+            sock.sendall(b'GET / HTTP/1.1\r\nHost: example.com\r\n\r\n')
+            return sock.recv(1024)
 
 if __name__ == '__main__':
-    mock_data = [{'p_data': 'val1'}, 'invalid', {'p_data': 'val2'}]
-    process_stream(iter(mock_data), lambda x: x['p_data'].upper())
+    handler = NetworkHandler('example.com')
+    try:
+        data = handler.fetch_data()
+        print(f'data received: {len(data)} bytes')
+    except Exception as err:
+        print(f'failed after retries: {err}')
