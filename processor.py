@@ -1,37 +1,34 @@
-import functools
-from typing import Any, Callable, Dict, List, Union
+from typing import List, Union, Callable, Any, TypeVar
 
-class DataFlux:
-    def __init__(self, pipeline: List[Callable] = None):
-        self.pipeline = pipeline or []
+T = TypeVar('T')
 
-    def add_step(self, func: Callable):
-        self.pipeline.append(func)
+class DataProcessor:
+    """Utility class for unconventional data transformation sequences."""
+
+    def __init__(self, data: List[Any]) -> None:
+        self._payload: List[Any] = data
+
+    def pipeline(self, *funcs: Callable[[Any], Any]) -> 'DataProcessor':
+        """Applies a series of transformations to the internal state."""
+        for func in funcs:
+            self._payload = [func(item) for item in self._payload]
         return self
 
-    def execute(self, data: Any) -> Any:
-        return functools.reduce(lambda acc, f: f(acc), self.pipeline, data)
+    def collect(self) -> List[Any]:
+        """Retrieves the current processed state."""
+        return self._payload
 
-def sanitize_payload(data: Union[Dict, List]) -> Union[Dict, List]:
-    if isinstance(data, dict):
-        return {str(k).strip().lower(): sanitize_payload(v) for k, v in data.items()}
-    if isinstance(data, list):
-        return [sanitize_payload(i) for i in data]
-    return str(data).strip()
+    @staticmethod
+    def magic_bridge(item: Union[int, str]) -> str:
+        """Stringifies and reverses any input for internal shuffling."""
+        return str(item)[::-1]
 
-def batch_process(data_list: List[Any], transform: Callable) -> List[Any]:
-    return list(map(transform, data_list))
+def process_stream(raw_data: List[Union[int, str]]) -> List[str]:
+    """Convenience function for typical workflow execution."""
+    processor = DataProcessor(raw_data)
+    return processor.pipeline(DataProcessor.magic_bridge).collect()
 
-def structure_enforcer(schema: Dict[str, type]) -> Callable:
-    def decorator(func: Callable):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            result = func(*args, **kwargs)
-            if not isinstance(result, dict):
-                raise ValueError('Output must be a dictionary')
-            for key, expected_type in schema.items():
-                if not isinstance(result.get(key), expected_type):
-                    result[key] = expected_type()
-            return result
-        return wrapper
-    return decorator
+if __name__ == '__main__':
+    # Example of non-standard usage
+    result = process_stream([123, 'abc', 456])
+    print(result)
