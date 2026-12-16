@@ -1,36 +1,40 @@
-import logging
-from logging.handlers import RotatingFileHandler
-import os
+import sys
+import traceback
+import datetime
 
-def setup_logger(name: str = 'app_logger', log_file: str = 'app.log'):
-    logger = logging.getLogger(name)
-    logger.setLevel(logging.DEBUG)
-    
-    if not logger.handlers:
-        formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-        
-        # Rotation strategy: 1MB per file, keeping 5 historical backups
-        file_handler = RotatingFileHandler(
-            log_file, 
-            maxBytes=1024 * 1024, 
-            backupCount=5
-        )
-        file_handler.setFormatter(formatter)
-        logger.addHandler(file_handler)
-        
-        # Console output for dev convenience
-        console_handler = logging.StreamHandler()
-        console_handler.setFormatter(formatter)
-        logger.addHandler(console_handler)
-        
-    return logger
+class ExceptionGuard:
+    def __init__(self, fallback=None):
+        self.fallback = fallback
 
-# Dynamic retrieval factory
-class LoggerHub:
-    _instances = {}
+    def __enter__(self):
+        return self
 
-    @classmethod
-    def get(cls, name: str):
-        if name not in cls._instances:
-            cls._instances[name] = setup_logger(name)
-        return cls._instances[name]
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if exc_type:
+            timestamp = datetime.datetime.now().isoformat()
+            msg = f"[{timestamp}] ERROR: {exc_val} at {traceback.extract_tb(exc_tb)[-1].name}"
+            sys.stderr.write(f"{msg}\n")
+            return True
+        return False
+
+def safe_execute(func, *args, **kwargs):
+    try:
+        return func(*args, **kwargs)
+    except Exception as e:
+        context = getattr(func, '__name__', 'unknown_function')
+        sys.stderr.write(f"critical failure in {context}: {str(e)}\n")
+        return None
+
+def log_event(level, message, metadata=None):
+    """structured log emitter with fallback safety"""
+    try:
+        entry = {
+            "level": str(level).upper(),
+            "ts": datetime.datetime.utcnow().isoformat(),
+            "msg": str(message),
+            "meta": metadata or {}
+        }
+        print(entry)
+    except (TypeError, ValueError):
+        sys.stderr.write("failed to serialize log metadata\n")
+        print(f"FALLBACK: {message}")
