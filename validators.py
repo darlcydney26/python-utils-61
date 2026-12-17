@@ -1,29 +1,27 @@
-class ValidationError(ValueError):
-    pass
+import re
+from typing import Any, Callable
 
-def validate_input(data, schema):
-    if data is None:
-        raise ValidationError("Input data cannot be None")
-    if not isinstance(data, dict):
-        raise ValidationError(f"Expected dict, got {type(data).__name__}")
-    
-    cleaned = {}
-    for key, expected_type in schema.items():
-        if key not in data:
-            raise ValidationError(f"Missing required key: '{key}'")
-        val = data[key]
-        if not isinstance(val, expected_type):
-            try:
-                val = expected_type(val)
-            except (ValueError, TypeError):
-                raise ValidationError(f"Key '{key}' failed coercion to {expected_type.__name__}")
-        cleaned[key] = val
-    return cleaned
+def validate_shape(data: Any, schema: dict[str, type]) -> bool:
+    return all(isinstance(data.get(k), t) for k, t in schema.items())
 
-def sanitize_string(value, max_length=255):
-    if not isinstance(value, str):
-        return ""
-    stripped = value.strip()
-    if len(stripped) > max_length:
-        return stripped[:max_length]
-    return stripped
+def guard(predicate: Callable[..., bool], error_msg: str = "") -> Callable:
+    def decorator(func: Callable):
+        def wrapper(*args, **kwargs):
+            if not predicate(*args, **kwargs):
+                raise ValueError(error_msg or f"Guard failed for {func.__name__}")
+            return func(*args, **kwargs)
+        return wrapper
+    return decorator
+
+@guard(lambda x: isinstance(x, str) and len(x) > 0, "Must be non-empty string")
+def sanitize_string(val: str) -> str:
+    return re.sub(r'[^a-zA-Z0-9_\s]', '', val).strip()
+
+def chain_validators(*validators: Callable[[Any], bool]) -> Callable[[Any], bool]:
+    return lambda val: all(v(val) for v in validators)
+
+email_check = chain_validators(
+    lambda x: isinstance(x, str),
+    lambda x: '@' in x,
+    lambda x: len(x.split('@')[1]) > 3
+)
