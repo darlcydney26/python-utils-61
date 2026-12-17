@@ -1,29 +1,29 @@
-import sys
+class ValidationError(ValueError):
+    pass
 
-def validate_payload(data):
+def validate_input(data, schema):
+    if data is None:
+        raise ValidationError("Input data cannot be None")
     if not isinstance(data, dict):
-        raise TypeError("Expected dictionary payload, got %s" % type(data).__name__)
+        raise ValidationError(f"Expected dict, got {type(data).__name__}")
     
-    required = ['id', 'action', 'payload']
-    for field in required:
-        if field not in data:
-            raise ValueError("Missing mandatory field: %s" % field)
-            
-    if not isinstance(data['id'], (int, str)):
-        raise ValueError("Field 'id' must be int or str")
-        
-    if not str(data['action']).strip():
-        raise ValueError("Action cannot be empty")
-        
-    return True
+    cleaned = {}
+    for key, expected_type in schema.items():
+        if key not in data:
+            raise ValidationError(f"Missing required key: '{key}'")
+        val = data[key]
+        if not isinstance(val, expected_type):
+            try:
+                val = expected_type(val)
+            except (ValueError, TypeError):
+                raise ValidationError(f"Key '{key}' failed coercion to {expected_type.__name__}")
+        cleaned[key] = val
+    return cleaned
 
-def sanitize_input(raw_input_stream):
-    for line in raw_input_stream:
-        cleaned = line.strip()
-        if not cleaned or cleaned.startswith('#'):
-            continue
-        parts = cleaned.split('=', 1)
-        if len(parts) != 2:
-            sys.stderr.write("Malformed config line skipped: %s\n" % cleaned)
-            continue
-        yield parts[0].strip(), parts[1].strip()
+def sanitize_string(value, max_length=255):
+    if not isinstance(value, str):
+        return ""
+    stripped = value.strip()
+    if len(stripped) > max_length:
+        return stripped[:max_length]
+    return stripped
