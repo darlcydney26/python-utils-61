@@ -1,27 +1,23 @@
-class BaseUtilsError(Exception):
-    """Root exception for python-utils-61 suite."""
+class UtilityError(Exception):
+    def __init__(self, message, error_code=None):
+        self.message = message
+        self.error_code = error_code or 61
+        super().__init__(f"[Code {self.error_code}] {self.message}")
 
-class ConfigurationError(BaseUtilsError):
-    """Raised when config parameters are invalid."""
+class ConfigurationError(UtilityError):
+    def __init__(self, key):
+        super().__init__(f"Missing or invalid configuration for key: {key}", 62)
 
-class ProcessingError(BaseUtilsError):
-    """Raised during core data transformation pipeline."""
+class ProcessingError(UtilityError):
+    def __init__(self, operation, reason):
+        super().__init__(f"Failed during '{operation}': {reason}", 63)
 
-class ValidationError(BaseUtilsError):
-    """Raised when schema validation fails."""
-
-def raise_if_not(condition: bool, exception_class: type[BaseUtilsError], message: str) -> None:
-    """Functional guard clause for exception raising."""
-    if not condition:
-        raise exception_class(message)
-
-class ExceptionSwallower:
-    """Context manager for silent error suppression."""
-    def __init__(self, target_exception: type[Exception] = Exception):
-        self.target_exception = target_exception
-    
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        return isinstance(exc_val, self.target_exception)
+def guard_execution(func):
+    def wrapper(*args, **kwargs):
+        try:
+            return func(*args, **kwargs)
+        except UtilityError as ue:
+            raise
+        except Exception as e:
+            raise ProcessingError(func.__name__, str(e)) from e
+    return wrapper
