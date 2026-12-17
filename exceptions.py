@@ -1,34 +1,27 @@
-from typing import Optional, Dict, Any
+class BaseUtilsError(Exception):
+    """Root exception for python-utils-61 suite."""
 
-class PythonUtilsError(Exception):
-    """Base exception for all python-utils-61 errors with context support."""
-    def __init__(self, message: str, context: Optional[Dict[str, Any]] = None) -> None:
-        super().__init__(message)
-        self.message: str = message
-        self.context: Dict[str, Any] = context or {}
+class ConfigurationError(BaseUtilsError):
+    """Raised when config parameters are invalid."""
 
-    def __str__(self) -> str:
-        if not self.context:
-            return self.message
-        details = ", ".join(f"{k}={v!r}" for k, v in self.context.items())
-        return f"{self.message} [{details}]"
+class ProcessingError(BaseUtilsError):
+    """Raised during core data transformation pipeline."""
 
-class ConfigurationError(PythonUtilsError):
-    """Raised when configuration parameters are invalid or missing."""
-    pass
+class ValidationError(BaseUtilsError):
+    """Raised when schema validation fails."""
 
-class ProcessingError(PythonUtilsError):
-    """Raised when data processing fails unexpectedly."""
-    def __init__(self, message: str, step: str, context: Optional[Dict[str, Any]] = None) -> None:
-        ctx = context or {}
-        ctx["failed_step"] = step
-        super().__init__(message, ctx)
+def raise_if_not(condition: bool, exception_class: type[BaseUtilsError], message: str) -> None:
+    """Functional guard clause for exception raising."""
+    if not condition:
+        raise exception_class(message)
 
-class ValidationError(PythonUtilsError):
-    """Raised when input validation fails against strict schemas."""
-    pass
+class ExceptionSwallower:
+    """Context manager for silent error suppression."""
+    def __init__(self, target_exception: type[Exception] = Exception):
+        self.target_exception = target_exception
+    
+    def __enter__(self):
+        return self
 
-def raise_if_none(value: Any, name: str) -> None:
-    """Raise ConfigurationError if the provided value evaluates to None."""
-    if value is None:
-        raise ConfigurationError(f"Required parameter '{name}' cannot be None", {"parameter": name})
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        return isinstance(exc_val, self.target_exception)
