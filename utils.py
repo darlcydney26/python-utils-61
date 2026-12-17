@@ -1,46 +1,36 @@
-import functools
-import time
-import itertools
-from typing import Callable, Any, Iterable, List
+from typing import Any, Callable, Dict, List, Union
+from functools import reduce
+import operator
 
-def pipe(data: Any, *funcs: Callable) -> Any:
-    return functools.reduce(lambda acc, f: f(acc), funcs, data)
+def deep_reach(data: Union[Dict, List], path: str, delimiter: str = '.') -> Any:
+    """Extract nested value using dot-notation string path."""
+    keys = path.split(delimiter)
+    try:
+        return reduce(lambda d, k: d[int(k) if isinstance(d, list) else k], keys, data)
+    except (KeyError, IndexError, ValueError, TypeError):
+        return None
 
-def chunk(iterable: Iterable, size: int) -> Iterable:
-    it = iter(iterable)
-    return iter(lambda: tuple(itertools.islice(it, size)), ())
+def smart_transform(data: Any, schema: Dict[str, Callable]) -> Dict[str, Any]:
+    """Apply mapping functions to values within data dictionary."""
+    if not isinstance(data, dict):
+        return {}
+    return {k: schema[k](v) for k, v in data.items() if k in schema}
 
-def throttle(seconds: float):
-    def decorator(func: Callable):
-        last_called = [0.0]
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            elapsed = time.time() - last_called[0]
-            if elapsed < seconds:
-                time.sleep(seconds - elapsed)
-            result = func(*args, **kwargs)
-            last_called[0] = time.time()
-            return result
-        return wrapper
-    return decorator
-
-def flatten(nested: Iterable) -> List[Any]:
-    result = []
-    for item in nested:
-        if isinstance(item, (list, tuple)):
-            result.extend(flatten(item))
-        else:
-            result.append(item)
+def flip_dict(data: Dict[Any, Any]) -> Dict[Any, List[Any]]:
+    """Group keys by value via inversion."""
+    result = {}
+    for k, v in data.items():
+        result.setdefault(v, []).append(k)
     return result
 
-def compose(*funcs: Callable) -> Callable:
-    return lambda x: functools.reduce(lambda v, f: f(v), reversed(funcs), x)
+class DataPipeline:
+    """Functional pipeline builder for arbitrary data transformations."""
+    def __init__(self, initial_data: Any):
+        self.data = initial_data
 
-def memoize_once(func: Callable) -> Callable:
-    cache = {}
-    @functools.wraps(func)
-    def wrapper(*args):
-        if args not in cache:
-            cache[args] = func(*args)
-        return cache[args]
-    return wrapper
+    def apply(self, func: Callable[[Any], Any]) -> 'DataPipeline':
+        self.data = func(self.data)
+        return self
+
+    def collect(self) -> Any:
+        return self.data
