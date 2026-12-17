@@ -1,36 +1,38 @@
-from typing import Any, Callable, Dict, List, Union
-from functools import reduce
-import operator
+from collections.abc import Mapping, Sequence
 
-def deep_reach(data: Union[Dict, List], path: str, delimiter: str = '.') -> Any:
-    """Extract nested value using dot-notation string path."""
-    keys = path.split(delimiter)
-    try:
-        return reduce(lambda d, k: d[int(k) if isinstance(d, list) else k], keys, data)
-    except (KeyError, IndexError, ValueError, TypeError):
-        return None
+class DeepPlumber:
+    def __init__(self, data):
+        self.data = data
 
-def smart_transform(data: Any, schema: Dict[str, Callable]) -> Dict[str, Any]:
-    """Apply mapping functions to values within data dictionary."""
-    if not isinstance(data, dict):
-        return {}
-    return {k: schema[k](v) for k, v in data.items() if k in schema}
+    def __getattr__(self, name):
+        if isinstance(self.data, Mapping) and name in self.data:
+            return DeepPlumber(self.data[name])
+        raise AttributeError(f"Key or attribute '{name}' not found")
 
-def flip_dict(data: Dict[Any, Any]) -> Dict[Any, List[Any]]:
-    """Group keys by value via inversion."""
-    result = {}
-    for k, v in data.items():
-        result.setdefault(v, []).append(k)
-    return result
+    def __getitem__(self, key):
+        return DeepPlumber(self.data[key])
 
-class DataPipeline:
-    """Functional pipeline builder for arbitrary data transformations."""
-    def __init__(self, initial_data: Any):
-        self.data = initial_data
-
-    def apply(self, func: Callable[[Any], Any]) -> 'DataPipeline':
-        self.data = func(self.data)
-        return self
-
-    def collect(self) -> Any:
+    def unwrap(self):
         return self.data
+
+def morph_keys(obj, transformer):
+    if isinstance(obj, Mapping):
+        return {transformer(k): morph_keys(v, transformer) for k, v in obj.items()}
+    elif isinstance(obj, Sequence) and not isinstance(obj, (str, bytes)):
+        return [morph_keys(item, transformer) for item in obj]
+    return obj
+
+def batch_bleed(iterable, size):
+    iterator = iter(iterable)
+    while True:
+        batch = [item for _, item in zip(range(size), iterator)]
+        if not batch:
+            break
+        yield batch
+
+def compact_dict(obj):
+    if isinstance(obj, Mapping):
+        return {k: compact_dict(v) for k, v in obj.items() if v is not None}
+    elif isinstance(obj, Sequence) and not isinstance(obj, (str, bytes)):
+        return [compact_dict(x) for x in obj if x is not None]
+    return obj
