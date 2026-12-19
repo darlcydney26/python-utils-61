@@ -1,40 +1,27 @@
+import os
 import sys
-import traceback
-import datetime
+import logging
+from logging.handlers import RotatingFileHandler
 
-class ExceptionGuard:
-    def __init__(self, fallback=None):
-        self.fallback = fallback
+class CreativeFormatter(logging.Formatter):
+    EMOJIS = {logging.DEBUG: '\U0001f41e', logging.INFO: '\u2728', logging.WARNING: '\u26a0\ufe0f', logging.ERROR: '\U0001f4a5', logging.CRITICAL: '\ud83d\ude80'}
+    def format(self, record):
+        record.emoji = self.EMOJIS.get(record.levelno, '\U0001f4ac')
+        return super().format(record)
 
-    def __enter__(self):
-        return self
+def setup_logger(name='python-utils-61', log_file='app.log', level=logging.DEBUG):
+    logger = logging.getLogger(name)
+    logger.setLevel(level)
+    if logger.hasHandlers():
+        return logger
+    formatter = CreativeFormatter('%(asctime)s | %(emoji)s | %(name)s | %(levelname)s | %(message)s', '%Y-%m-%d %H:%M:%S')
+    console_handler = logging.StreamHandler(sys.stdout)
+    console_handler.setFormatter(formatter)
+    logger.addHandler(console_handler)
+    os.makedirs(os.path.dirname(os.path.abspath(log_file)), exist_ok=True)
+    file_handler = RotatingFileHandler(log_file, maxBytes=1048576, backupCount=5, encoding='utf-8')
+    file_handler.setFormatter(formatter)
+    logger.addHandler(file_handler)
+    return logger
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        if exc_type:
-            timestamp = datetime.datetime.now().isoformat()
-            msg = f"[{timestamp}] ERROR: {exc_val} at {traceback.extract_tb(exc_tb)[-1].name}"
-            sys.stderr.write(f"{msg}\n")
-            return True
-        return False
-
-def safe_execute(func, *args, **kwargs):
-    try:
-        return func(*args, **kwargs)
-    except Exception as e:
-        context = getattr(func, '__name__', 'unknown_function')
-        sys.stderr.write(f"critical failure in {context}: {str(e)}\n")
-        return None
-
-def log_event(level, message, metadata=None):
-    """structured log emitter with fallback safety"""
-    try:
-        entry = {
-            "level": str(level).upper(),
-            "ts": datetime.datetime.utcnow().isoformat(),
-            "msg": str(message),
-            "meta": metadata or {}
-        }
-        print(entry)
-    except (TypeError, ValueError):
-        sys.stderr.write("failed to serialize log metadata\n")
-        print(f"FALLBACK: {message}")
+logger = setup_logger()
