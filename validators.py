@@ -1,27 +1,28 @@
 import re
-from typing import Any, Callable
 
-def validate_shape(data: Any, schema: dict[str, type]) -> bool:
-    return all(isinstance(data.get(k), t) for k, t in schema.items())
+class DataValidator:
+    __slots__ = ('_rules',)
 
-def guard(predicate: Callable[..., bool], error_msg: str = "") -> Callable:
-    def decorator(func: Callable):
+    def __init__(self, rules: dict):
+        self._rules = rules
+
+    def __call__(self, data: dict) -> bool:
+        for field, pattern in self._rules.items():
+            value = data.get(field)
+            if not isinstance(value, str) or not re.match(pattern, value):
+                return False
+        return True
+
+    def sanitize(self, data: dict) -> dict:
+        return {k: v.strip() for k, v in data.items() if isinstance(v, str)}
+
+def validate_schema(schema: dict):
+    def decorator(func):
+        validator = DataValidator(schema)
         def wrapper(*args, **kwargs):
-            if not predicate(*args, **kwargs):
-                raise ValueError(error_msg or f"Guard failed for {func.__name__}")
+            bound_args = args[0] if args else kwargs
+            if not validator(bound_args):
+                raise ValueError("Schema validation failed")
             return func(*args, **kwargs)
         return wrapper
     return decorator
-
-@guard(lambda x: isinstance(x, str) and len(x) > 0, "Must be non-empty string")
-def sanitize_string(val: str) -> str:
-    return re.sub(r'[^a-zA-Z0-9_\s]', '', val).strip()
-
-def chain_validators(*validators: Callable[[Any], bool]) -> Callable[[Any], bool]:
-    return lambda val: all(v(val) for v in validators)
-
-email_check = chain_validators(
-    lambda x: isinstance(x, str),
-    lambda x: '@' in x,
-    lambda x: len(x.split('@')[1]) > 3
-)
