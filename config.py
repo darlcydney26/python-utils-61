@@ -1,16 +1,37 @@
 import os
-import json
-from collections import ChainMap
+from typing import Any, Dict
 
-class DynamicConfig(ChainMap):
-    """Unified configuration via env, file, and defaults chain."""
+class ConfigLoader:
+    def __init__(self, defaults: Dict[str, Any], env_prefix: str = "APP_") -> None:
+        self._config = dict(defaults)
+        self._env_prefix = env_prefix
+        self._load_env()
 
-    def __init__(self, filename="settings.json", **defaults):
-        self.filename = filename
-        # Load file-based config if available
-        file_conf = self._read_json()
-        # The lookup priority: Environment variables -> File settings -> Defaults
-        super().__init__(os.environ, file_conf, defaults)
+    def _load_env(self) -> None:
+        for key in self._config:
+            env_key = f"{self._env_prefix}{key.upper()}"
+            if env_key in os.environ:
+                val = os.environ[env_key]
+                orig_type = type(self._config[key])
+                if orig_type is bool:
+                    self._config[key] = val.lower() in ("true", "1", "yes", "on")
+                elif orig_type is int:
+                    self._config[key] = int(val)
+                elif orig_type is float:
+                    self._config[key] = float(val)
+                else:
+                    self._config[key] = val
 
-    def _read_json(self):
-        if os.path.exists(self.filename):\
+    def get(self, key: str, default: Any = None) -> Any:
+        return self._config.get(key, default)
+
+    def __getitem__(self, key: str) -> Any:
+        return self._config[key]
+
+    def __getattr__(self, name: str) -> Any:
+        if name in self._config:
+            return self._config[name]
+        raise AttributeError(f"'ConfigLoader' object has no attribute '{name}'")
+
+    def to_dict(self) -> Dict[str, Any]:
+        return dict(self._config)
