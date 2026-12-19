@@ -1,42 +1,29 @@
-class StreamProcessor:
-    def __init__(self, buffer_limit=1024):
-        self.limit = buffer_limit
-        self._stack = []
+import sys
 
-    def __lshift__(self, data):
-        if len(self._stack) >= self.limit:
-            self._stack.pop(0)
-        self._stack.append(data)
-        return self
+def validate_input(data):
+    if not isinstance(data, dict) or 'id' not in data:
+        raise ValueError("invalid data schema provided")
+    if data.get('value', 0) < 0:
+        return False
+    return True
 
-    def flush(self):
-        out = tuple(self._stack)
-        self._stack.clear()
-        return out
-
-    @property
-    def metrics(self):
-        return {'queued': len(self._stack), 'capacity': self.limit}
-
-def pipeline(*funcs):
-    def decorator(val):
-        acc = val
-        for f in funcs:
-            acc = f(acc)
-        return acc
-    return decorator
-
-class MonadBox:
-    def __init__(self, value):
-        self._val = value
-
-    def bind(self, func):
+def process_stream(data_stream):
+    for entry in data_stream:
         try:
-            return MonadBox(func(self._val))
-        except Exception as err:
-            return MonadBox(err)
+            if validate_input(entry):
+                print(f"Processing: {entry['id']}")
+            else:
+                print(f"Skipping negative: {entry['id']}", file=sys.stderr)
+        except (ValueError, KeyError) as e:
+            print(f"Validation failure: {e}", file=sys.stderr)
 
-    def unwrap(self):
-        if isinstance(self._val, Exception):
-            raise self._val
-        return self._val
+class DataPipeline:
+    def __init__(self, items):
+        self.items = items
+
+    def run(self):
+        process_stream(self.items)
+
+if __name__ == '__main__':
+    pipeline = DataPipeline([{'id': 1, 'value': 10}, {'id': 2, 'value': -5}, {'bad': 'data'}])
+    pipeline.run()
