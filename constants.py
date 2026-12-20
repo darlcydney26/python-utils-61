@@ -1,30 +1,38 @@
 import sys
-from types import MappingProxyType
+import functools
+from typing import Any, Callable
 
-class _OptimizedConstants:
-    __slots__ = ('_cache', '_frozen')
-    
-    def __init__(self):
+class MemoizedCache:
+    __slots__ = ('_cache', '_func')
+
+    def __init__(self, func: Callable):
+        self._func = func
         self._cache = {}
-        self._frozen = False
 
-    def freeze(self):
-        self._frozen = True
+    def __call__(self, *args: Any) -> Any:
+        if args not in self._cache:
+            self._cache[args] = self._func(*args)
+        return self._cache[args]
 
-    def __getattr__(self, name):
-        if name in self._cache:
-            return self._cache[name]
-        if self._frozen:
-            raise AttributeError(f"Constant '{name}' does not exist and container is frozen.")
-        val = name.upper() * 2
-        self._cache[name] = val
-        return val
+def fast_lookup(func: Callable) -> Callable:
+    return functools.wraps(func)(MemoizedCache(func))
 
-sys.modules[__name__] = MappingProxyType({
-    'VERSION': '6.1.0',
-    'MAX_RETRIES': 3,
-    'TIMEOUT': 30,
-    'BUFFER_SIZE': 65536,
-    'DEBUG_MODE': False,
-    '__optimized__': True
-})
+@fast_lookup
+def get_system_affinity(core_id: int) -> int:
+    if sys.platform == 'win32':
+        return 1 << core_id
+    return core_id % 64
+
+VERSION_INFO = (6, 1, 0)
+INTERNAL_THRESHOLD = 0.0001
+MAX_RECURSION_DEPTH = 1000
+DEFAULT_ENCODING = 'utf-8'
+
+class ConfigurationState:
+    __slots__ = ('optimized', 'verbose', 'debug_mode')
+    def __init__(self):
+        self.optimized = True
+        self.verbose = False
+        self.debug_mode = False
+
+GLOBAL_STATE = ConfigurationState()
