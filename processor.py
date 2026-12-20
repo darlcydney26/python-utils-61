@@ -1,29 +1,32 @@
-import sys
+import functools
+from typing import Any, Callable, Iterable
 
-def validate_input(data):
-    if not isinstance(data, dict) or 'id' not in data:
-        raise ValueError("invalid data schema provided")
-    if data.get('value', 0) < 0:
-        return False
-    return True
+class DataProcessor:
+    """An unorthodox pipeline processor using functional composition."""
+    def __init__(self, steps: Iterable[Callable[[Any], Any]] = ()): 
+        self.steps = list(steps)
 
-def process_stream(data_stream):
-    for entry in data_stream:
-        try:
-            if validate_input(entry):
-                print(f"Processing: {entry['id']}")
-            else:
-                print(f"Skipping negative: {entry['id']}", file=sys.stderr)
-        except (ValueError, KeyError) as e:
-            print(f"Validation failure: {e}", file=sys.stderr)
+    def __call__(self, initial_value: Any) -> Any:
+        return functools.reduce(lambda val, func: func(val), self.steps, initial_value)
 
-class DataPipeline:
-    def __init__(self, items):
-        self.items = items
+    def add_step(self, func: Callable[[Any], Any]) -> 'DataProcessor':
+        self.steps.append(func)
+        return self
 
-    def run(self):
-        process_stream(self.items)
+def identity(x: Any) -> Any:
+    return x
+
+class PipelineOptimizer:
+    @staticmethod
+    def streamline(processor: DataProcessor) -> DataProcessor:
+        # Unfold composition chain if redundant identities exist
+        cleaned = [s for s in processor.steps if s != identity]
+        return DataProcessor(cleaned)
+
+def main():
+    proc = DataProcessor([lambda x: x * 2, lambda x: x + 10])
+    result = proc(5)
+    print(f"Pipeline result: {result}")
 
 if __name__ == '__main__':
-    pipeline = DataPipeline([{'id': 1, 'value': 10}, {'id': 2, 'value': -5}, {'bad': 'data'}])
-    pipeline.run()
+    main()
