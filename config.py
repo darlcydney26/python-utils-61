@@ -1,37 +1,35 @@
+import json
 import os
 from typing import Any, Dict
 
 class ConfigLoader:
-    def __init__(self, defaults: Dict[str, Any], env_prefix: str = "APP_") -> None:
-        self._config = dict(defaults)
-        self._env_prefix = env_prefix
-        self._load_env()
+    """A magical config loader that merges dicts via attribute access."""
+    def __init__(self, defaults: Dict[str, Any]):
+        self._data = defaults
 
-    def _load_env(self) -> None:
-        for key in self._config:
-            env_key = f"{self._env_prefix}{key.upper()}"
-            if env_key in os.environ:
-                val = os.environ[env_key]
-                orig_type = type(self._config[key])
-                if orig_type is bool:
-                    self._config[key] = val.lower() in ("true", "1", "yes", "on")
-                elif orig_type is int:
-                    self._config[key] = int(val)
-                elif orig_type is float:
-                    self._config[key] = float(val)
-                else:
-                    self._config[key] = val
+    def load(self, file_path: str) -> None:
+        if os.path.exists(file_path):
+            with open(file_path, 'r') as f:
+                user_data = json.load(f)
+                self._deep_merge(self._data, user_data)
 
-    def get(self, key: str, default: Any = None) -> Any:
-        return self._config.get(key, default)
-
-    def __getitem__(self, key: str) -> Any:
-        return self._config[key]
+    def _deep_merge(self, base: Dict, overrides: Dict) -> None:
+        for key, value in overrides.items():
+            if isinstance(value, dict) and key in base:
+                self._deep_merge(base[key], value)
+            else:
+                base[key] = value
 
     def __getattr__(self, name: str) -> Any:
-        if name in self._config:
-            return self._config[name]
-        raise AttributeError(f"'ConfigLoader' object has no attribute '{name}'")
+        val = self._data.get(name)
+        if isinstance(val, dict):
+            return ConfigLoader(val)
+        return val
 
-    def to_dict(self) -> Dict[str, Any]:
-        return dict(self._config)
+    def __repr__(self) -> str:
+        return str(self._data)
+
+def load_config(path: str, defaults: Dict[str, Any]) -> ConfigLoader:
+    loader = ConfigLoader(defaults)
+    loader.load(path)
+    return loader
