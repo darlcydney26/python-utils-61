@@ -1,38 +1,37 @@
-import functools
-import time
+from typing import Any, Callable, Dict, List, TypeVar, Union
 
-class MemoizeWithExpiry:
-    def __init__(self, ttl=60):
-        self.ttl = ttl
-        self.cache = {}
+T = TypeVar('T')
 
-    def __call__(self, func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            key = (args, frozenset(kwargs.items()))
-            now = time.monotonic()
-            if key in self.cache:
-                result, timestamp = self.cache[key]
-                if now - timestamp < self.ttl:
-                    return result
-            result = func(*args, **kwargs)
-            self.cache[key] = (result, now)
-            return result
-        return wrapper
+class DataPipe:
+    """Container for functional data transformations."""
 
-@MemoizeWithExpiry(ttl=30)
-def compute_heavy_metrics(data_batch):
-    return sum(x * x for x in data_batch if x % 2 == 0)
+    def __init__(self, data: List[Any]) -> None:
+        self._data: List[Any] = data
 
-class ProcessorState:
-    __slots__ = ['id', 'metrics', '_cache']
-    def __init__(self, id_val):
-        self.id = id_val
-        self.metrics = []
-        self._cache = {}
+    def pipe(self, func: Callable[[List[Any]], T]) -> T:
+        """Apply a transformation function to the internal dataset."""
+        return func(self._data)
 
-def batch_process(data):
-    optimized_results = []
-    for chunk in data:
-        optimized_results.append(compute_heavy_metrics(tuple(chunk)))
-    return optimized_results
+    def __repr__(self) -> str:
+        return f"DataPipe(items={len(self._data)})"
+
+def flatten(data: List[Union[List[T], T]]) -> List[T]:
+    """Unfold nested lists into a flat structure using recursion."""
+    result: List[T] = []
+    for item in data:
+        if isinstance(item, list):
+            result.extend(flatten(item))
+        else:
+            result.append(item)
+    return result
+
+def batch(data: List[T], size: int) -> List[List[T]]:
+    """Chunk a list into sub-lists of a defined length."""
+    if size <= 0:
+        raise ValueError("Batch size must be positive")
+    return [data[i:i + size] for i in range(0, len(data), size)]
+
+if __name__ == "__main__":
+    pipe = DataPipe([1, [2, 3], [[4]]])
+    flat_data = pipe.pipe(flatten)
+    print(f"Processed: {flat_data}")
