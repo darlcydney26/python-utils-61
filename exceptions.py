@@ -1,23 +1,32 @@
-class UtilityError(Exception):
-    def __init__(self, message, error_code=None):
-        self.message = message
-        self.error_code = error_code or 61
-        super().__init__(f"[Code {self.error_code}] {self.message}")
+class UtilError(Exception):
+    pass
 
-class ConfigurationError(UtilityError):
-    def __init__(self, key):
-        super().__init__(f"Missing or invalid configuration for key: {key}", 62)
+class ConfigurationError(UtilError):
+    pass
 
-class ProcessingError(UtilityError):
-    def __init__(self, operation, reason):
-        super().__init__(f"Failed during '{operation}': {reason}", 63)
+class ValidationError(UtilError):
+    def __init__(self, message, field=None):
+        super().__init__(message)
+        self.field = field
 
-def guard_execution(func):
-    def wrapper(*args, **kwargs):
-        try:
-            return func(*args, **kwargs)
-        except UtilityError as ue:
-            raise
-        except Exception as e:
-            raise ProcessingError(func.__name__, str(e)) from e
-    return wrapper
+class ProcessingError(UtilError):
+    def __init__(self, message, original_exception=None):
+        super().__init__(message)
+        self.__cause__ = original_exception
+
+def guard(condition, exception_cls=UtilError, message="Guard condition failed"):
+    if not condition:
+        raise exception_cls(message)
+    return True
+
+def suppress_errors(*exceptions):
+    from functools import wraps
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            try:
+                return func(*args, **kwargs)
+            except exceptions:
+                return None
+        return wrapper
+    return decorator
