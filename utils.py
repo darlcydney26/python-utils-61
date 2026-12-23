@@ -1,46 +1,35 @@
 import time
 import functools
 import random
+from typing import Callable, Any
 
-def retry_operation(max_attempts=3, delay=1, backoff=2, exceptions=(Exception,)):
-    def decorator(func):
+def retry_with_backoff(retries: int = 3, base_delay: float = 1.0):
+    def decorator(func: Callable):
         @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            current_delay = delay
-            for attempt in range(1, max_attempts + 1):
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            last_exception = None
+            for i in range(retries):
                 try:
                     return func(*args, **kwargs)
-                except exceptions as e:
-                    if attempt == max_attempts:
-                        raise e
-                    
-                    jitter = random.uniform(0, 0.1 * current_delay)
-                    time.sleep(current_delay + jitter)
-                    current_delay *= backoff
+                except Exception as e:
+                    last_exception = e
+                    sleep_time = (base_delay * (2 ** i)) + (random.random() * 0.1)
+                    time.sleep(sleep_time)
+            raise last_exception
         return wrapper
     return decorator
 
-class NetworkCircuitBreaker:
-    def __init__(self, failure_threshold=3, recovery_timeout=30):
-        self.failure_threshold = failure_threshold
-        self.recovery_timeout = recovery_timeout
-        self.failures = 0
-        self.last_failure_time = 0
+class NetworkHandler:
+    @staticmethod
+    @retry_with_backoff(retries=3)
+    def fetch_data(url: str):
+        import urllib.request
+        with urllib.request.urlopen(url, timeout=5) as response:
+            return response.read().decode('utf-8')
 
-    def __call__(self, func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            if self.failures >= self.failure_threshold:
-                if time.time() - self.last_failure_time < self.recovery_timeout:
-                    raise ConnectionError("Circuit breaker open, request blocked")
-                self.failures = 0
-            
-            try:
-                result = func(*args, **kwargs)
-                self.failures = 0
-                return result
-            except Exception as e:
-                self.failures += 1
-                self.last_failure_time = time.time()
-                raise e
-        return wrapper
+if __name__ == '__main__':
+    try:
+        content = NetworkHandler.fetch_data('http://httpbin.org/get')
+        print('Fetch successful')
+    except Exception as err:
+        print(f'Operation failed after retries: {err}')
