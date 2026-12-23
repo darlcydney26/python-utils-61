@@ -1,41 +1,36 @@
+import collections.abc
 import functools
-import time
-from typing import Callable, Any, TypeVar, ParamSpec
+from typing import Any, Callable, TypeVar, Iterable
 
-P = ParamSpec("P")
-R = TypeVar("R")
+T = TypeVar('T')
 
-def memoize_with_expiry(ttl: int) -> Callable[[Callable[P, R]], Callable[P, R]]:
-    def decorator(func: Callable[P, R]) -> Callable[P, R]:
-        cache: dict[tuple[Any, ...], tuple[float, R]] = {}
+def deep_flatten(items: Iterable[Any]) -> Iterable[Any]:
+    for item in items:
+        if isinstance(item, (list, tuple, set)) and not isinstance(item, (str, bytes)):
+            yield from deep_flatten(item)
+        else:
+            yield item
 
+def compose(*functions: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    def _compose(f: Callable, g: Callable) -> Callable:
+        return lambda x: f(g(x))
+    return functools.reduce(_compose, functions, lambda x: x)
+
+def memoize_with_expiry(ttl: int) -> Callable:
+    def decorator(func: Callable) -> Callable:
+        cache = {}
         @functools.wraps(func)
-        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
-            key = args + tuple(sorted(kwargs.items()))
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            import time
+            key = (args, frozenset(kwargs.items()))
             now = time.time()
-            if key in cache:
-                expiry, result = cache[key]
-                if now < expiry:
-                    return result
+            if key in cache and (now - cache[key]['time'] < ttl):
+                return cache[key]['value']
             result = func(*args, **kwargs)
-            cache[key] = (now + ttl, result)
+            cache[key] = {'value': result, 'time': now}
             return result
         return wrapper
     return decorator
 
-def batch_process(data: list[Any], chunk_size: int = 10) -> list[list[Any]]:
-    return [data[i:i + chunk_size] for i in range(0, len(data), chunk_size)]
-
-class ObjectDigger:
-    def __init__(self, target: dict):
-        self.target = target
-
-    def get_deep(self, path: str, default: Any = None) -> Any:
-        parts = path.split('.')
-        curr = self.target
-        try:
-            for part in parts:
-                curr = curr[part]
-            return curr
-        except (KeyError, TypeError):
-            return default
+def pluck(data: list[dict], key: str) -> list[Any]:
+    return [d.get(key) for d in data if isinstance(d, dict) and key in d]
