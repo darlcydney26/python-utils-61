@@ -1,36 +1,33 @@
 import sys
-import time
-from functools import wraps
+import traceback
 
-class CreativeLogger:
-    def __init__(self, prefix="[UTILS-61]"):
-        self.prefix = prefix
-        self.history = []
+class SafeLogExecution:
+    def __init__(self, fallback_return=None):
+        self.fallback = fallback_return
 
-    def __call__(self, func):
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            start_time = time.perf_counter()
-            tag = f"{self.prefix}:{func.__name__}"
-            sys.stdout.write(f"{tag} -> entering shadow realm\n")
-            try:
-                result = func(*args, **kwargs)
-                duration = time.perf_counter() - start_time
-                self.history.append((tag, duration, "SUCCESS"))
-                sys.stdout.write(f"{tag} <- emerged victorious in {duration:.4f}s\n")
-                return result
-            except Exception as e:
-                duration = time.perf_counter() - start_time
-                self.history.append((tag, duration, f"FAIL: {e}"))
-                sys.stdout.write(f"{tag} X perished with {e}\n")
-                raise
-        return wrapper
+    def __enter__(self):
+        return self
 
-    def dump_manifest(self):
-        return [f"{t} [{d:.5f}s] -> {s}" for t, d, s in self.history]
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if exc_type is not None:
+            sys.stderr.write(f"\x1b[31m[CRITICAL EDGE FAILURE]\x1b[0m {exc_type.__name__}: {exc_val}\
+")
+            traceback.print_tb(exc_tb, file=sys.stderr)
+            return True
+        return False
 
-log = CreativeLogger()
+def resilient_log_dispatch(func, *args, **kwargs):
+    try:
+        return func(*args, **kwargs)
+    except (TypeError, ValueError, AttributeError) as err:
+        sys.stderr.write(f"\x1b[33m[WARN EDGE BOUNDARY]\x1b[0m Handled {type(err).__name__}: {err}\
+")
+        return None
+    except Exception as general_err:
+        sys.stderr.write(f"\x1b[35m[UNKNOWN ANOMALY]\x1b[0m {general_err.__class__.__name__}\
+")
+        raise
 
-@log
-def process_payload(data):
-    return [item[::-1] for item in data]
+if __name__ == "__main__":
+    with SafeLogExecution():
+        raise ValueError("Edge case detected in logging pipeline")
