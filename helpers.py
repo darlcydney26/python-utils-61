@@ -1,32 +1,30 @@
-import sys
-import functools
-from typing import Callable, Any
+import time
+import random
+from functools import wraps
 
-class CleverCache(dict):
-    def __missing__(self, key: str) -> str:
-        val = str(key).upper()
-        self[key] = val
-        return val
+def retry_network_call(max_retries=3, delay=1.0, backoff=2):
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            current_delay = delay
+            for attempt in range(max_retries):
+                try:
+                    return func(*args, **kwargs)
+                except (ConnectionError, TimeoutError) as e:
+                    if attempt == max_retries - 1:
+                        raise e
+                    time.sleep(current_delay + random.uniform(0, 0.1))
+                    current_delay *= backoff
+            return func(*args, **kwargs)
+        return wrapper
+    return decorator
 
-_GLOBAL_CACHE = CleverCache()
-
-def memoize_with_style(func: Callable[..., Any]) -> Callable[..., Any]:
-    @functools.wraps(func)
-    def wrapper(*args: Any, **kwargs: Any) -> Any:
-        cache_key = f"{func.__name__}:{args}:{kwargs}"
-        if cache_key not in _GLOBAL_CACHE:
-            _GLOBAL_CACHE[cache_key] = func(*args, **kwargs)
-        return _GLOBAL_CACHE[cache_key]
-    return wrapper
-
-@memoize_with_style
-def transform_identifier(name: str) -> str:
-    return "_“.join(name.split()).lower()
-
-def suppress_whisper(exc_type: type, exc_value: Exception, traceback: Any) -> None:
-    if issubclass(exc_type, KeyboardInterrupt):
-        sys.__excepthook__(exc_type, exc_value, traceback)
-        return
-    print(f"[CLEANUP] Caught quiet exception: {exc_value}", file=sys.stderr)
-
-sys.excepthook = suppress_whisper
+def execute_with_fallback(func, fallback_value=None):
+    @retry_network_call(max_retries=2)
+    def managed_call():
+        return func()
+    
+    try:
+        return managed_call()
+    except Exception:
+        return fallback_value
