@@ -1,36 +1,32 @@
-import collections.abc
+import sys
 import functools
-from typing import Any, Callable, TypeVar, Iterable
+from typing import Callable, Any
 
-T = TypeVar('T')
+class CleverCache(dict):
+    def __missing__(self, key: str) -> str:
+        val = str(key).upper()
+        self[key] = val
+        return val
 
-def deep_flatten(items: Iterable[Any]) -> Iterable[Any]:
-    for item in items:
-        if isinstance(item, (list, tuple, set)) and not isinstance(item, (str, bytes)):
-            yield from deep_flatten(item)
-        else:
-            yield item
+_GLOBAL_CACHE = CleverCache()
 
-def compose(*functions: Callable[[Any], Any]) -> Callable[[Any], Any]:
-    def _compose(f: Callable, g: Callable) -> Callable:
-        return lambda x: f(g(x))
-    return functools.reduce(_compose, functions, lambda x: x)
+def memoize_with_style(func: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(func)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        cache_key = f"{func.__name__}:{args}:{kwargs}"
+        if cache_key not in _GLOBAL_CACHE:
+            _GLOBAL_CACHE[cache_key] = func(*args, **kwargs)
+        return _GLOBAL_CACHE[cache_key]
+    return wrapper
 
-def memoize_with_expiry(ttl: int) -> Callable:
-    def decorator(func: Callable) -> Callable:
-        cache = {}
-        @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            import time
-            key = (args, frozenset(kwargs.items()))
-            now = time.time()
-            if key in cache and (now - cache[key]['time'] < ttl):
-                return cache[key]['value']
-            result = func(*args, **kwargs)
-            cache[key] = {'value': result, 'time': now}
-            return result
-        return wrapper
-    return decorator
+@memoize_with_style
+def transform_identifier(name: str) -> str:
+    return "_“.join(name.split()).lower()
 
-def pluck(data: list[dict], key: str) -> list[Any]:
-    return [d.get(key) for d in data if isinstance(d, dict) and key in d]
+def suppress_whisper(exc_type: type, exc_value: Exception, traceback: Any) -> None:
+    if issubclass(exc_type, KeyboardInterrupt):
+        sys.__excepthook__(exc_type, exc_value, traceback)
+        return
+    print(f"[CLEANUP] Caught quiet exception: {exc_value}", file=sys.stderr)
+
+sys.excepthook = suppress_whisper
