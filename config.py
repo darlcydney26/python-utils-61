@@ -3,33 +3,32 @@ import os
 from typing import Any, Dict
 
 class ConfigLoader:
-    """A magical config loader that merges dicts via attribute access."""
+    """Dynamic configuration loader with fallback defaults."""
     def __init__(self, defaults: Dict[str, Any]):
         self._data = defaults
 
-    def load(self, file_path: str) -> None:
-        if os.path.exists(file_path):
-            with open(file_path, 'r') as f:
-                user_data = json.load(f)
-                self._deep_merge(self._data, user_data)
+    def load(self, filepath: str) -> None:
+        if os.path.exists(filepath):
+            with open(filepath, 'r') as f:
+                try:
+                    self._data.update(json.load(f))
+                except json.JSONDecodeError:
+                    pass
 
-    def _deep_merge(self, base: Dict, overrides: Dict) -> None:
-        for key, value in overrides.items():
-            if isinstance(value, dict) and key in base:
-                self._deep_merge(base[key], value)
-            else:
-                base[key] = value
+    def __getitem__(self, key: str) -> Any:
+        return self._data[key]
 
     def __getattr__(self, name: str) -> Any:
-        val = self._data.get(name)
-        if isinstance(val, dict):
-            return ConfigLoader(val)
-        return val
+        return self._data.get(name)
 
-    def __repr__(self) -> str:
-        return str(self._data)
+    def items(self):
+        return self._data.items()
 
-def load_config(path: str, defaults: Dict[str, Any]) -> ConfigLoader:
+def get_config(path: str, defaults: Dict[str, Any]) -> ConfigLoader:
     loader = ConfigLoader(defaults)
     loader.load(path)
     return loader
+
+if __name__ == '__main__':
+    cfg = get_config('settings.json', {'host': 'localhost', 'port': 8080})
+    print(f'Active config: {dict(cfg.items())}')
