@@ -1,37 +1,37 @@
+import time
 import functools
-from typing import Any, Callable, Dict
+import random
 
-def validate_schema(schema: Dict[str, type]):
-    def decorator(func: Callable):
+def retry_on_failure(retries=3, backoff=1, exceptions=(Exception,)):
+    def decorator(func):
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
-            combined = {**dict(zip(func.__code__.co_varnames, args)), **kwargs}
-            for key, expected_type in schema.items():
-                if key in combined and not isinstance(combined[key], expected_type):
-                    raise TypeError(f"Argument '{key}' must be {expected_type.__name__}, got {type(combined[key]).__name__}")
-            return func(*args, **kwargs)
+            attempt = 0
+            while attempt < retries:
+                try:
+                    return func(*args, **kwargs)
+                except exceptions as e:
+                    attempt += 1
+                    if attempt == retries:
+                        raise e
+                    sleep_time = backoff * (2 ** (attempt - 1)) + random.uniform(0, 1)
+                    time.sleep(sleep_time)
         return wrapper
     return decorator
 
-class InputGuard:
-    def __init__(self, validators: Dict[str, Callable[[Any], bool]]):
-        self.validators = validators
+def validate_network_call(func):
+    @functools.wraps(func)
+    def checker(*args, **kwargs):
+        result = func(*args, **kwargs)
+        if result is None:
+            raise ValueError('network operation returned empty payload')
+        return result
+    return checker
 
-    def process_input(self, data: Dict[str, Any]):
-        errors = []
-        for field, validator in self.validators.items():
-            value = data.get(field)
-            if not validator(value):
-                errors.append(f"Validation failed for {field}: {value}")
-        if errors:
-            raise ValueError("; ".join(errors))
-        return True
-
-# Example usage for main processing loop
-def safe_process(data: Dict[str, Any]):
-    guard = InputGuard({
-        "id": lambda x: isinstance(x, int) and x > 0,
-        "tag": lambda x: isinstance(x, str) and len(x) <= 10
-    })
-    if guard.process_input(data):
-        return f"Processing {data['id']}"
+@retry_on_failure(retries=3, backoff=0.5)
+@validate_network_call
+def fetch_remote_resource(url):
+    # Simulate volatile network operation
+    if random.random() < 0.7:
+        raise ConnectionError('transient failure')
+    return {'status': 'success', 'url': url}
