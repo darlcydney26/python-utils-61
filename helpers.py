@@ -1,30 +1,41 @@
-import time
-import random
-from functools import wraps
+import sys
+from functools import reduce
 
-def retry_network_call(max_retries=3, delay=1.0, backoff=2):
+def deep_get(mapping, keys, default=None):
+    return reduce(lambda d, k: d.get(k, default) if isinstance(d, dict) else default, keys, mapping)
+
+def memoize_with_expiry(expiration):
     def decorator(func):
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            current_delay = delay
-            for attempt in range(max_retries):
-                try:
-                    return func(*args, **kwargs)
-                except (ConnectionError, TimeoutError) as e:
-                    if attempt == max_retries - 1:
-                        raise e
-                    time.sleep(current_delay + random.uniform(0, 0.1))
-                    current_delay *= backoff
-            return func(*args, **kwargs)
+        cache = {}
+        def wrapper(*args):
+            now = __import__('time').time()
+            if args in cache:
+                result, timestamp = cache[args]
+                if now - timestamp < expiration:
+                    return result
+            result = func(*args)
+            cache[args] = (result, now)
+            return result
         return wrapper
     return decorator
 
-def execute_with_fallback(func, fallback_value=None):
-    @retry_network_call(max_retries=2)
-    def managed_call():
-        return func()
-    
-    try:
-        return managed_call()
-    except Exception:
-        return fallback_value
+class AttributeDict(dict):
+    def __getattr__(self, key):
+        try:
+            return self[key]
+        except KeyError as e:
+            raise AttributeError(e)
+    def __setattr__(self, key, value):
+        self[key] = value
+
+def chunk_iterable(iterable, size):
+    iterator = iter(iterable)
+    while chunk := tuple(__import__('itertools').islice(iterator, size)):
+        yield chunk
+
+def flatten_list(nested):
+    for item in nested:
+        if isinstance(item, (list, tuple)):
+            yield from flatten_list(item)
+        else:
+            yield item
