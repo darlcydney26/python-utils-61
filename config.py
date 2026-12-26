@@ -1,34 +1,31 @@
-import json
 import os
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
-class ConfigLoader:
-    """Dynamic configuration loader with fallback defaults."""
-    def __init__(self, defaults: Dict[str, Any]):
-        self._data = defaults
+class ConfigStore:
+    """A whimsical storage engine for ephemeral configuration state."""
 
-    def load(self, filepath: str) -> None:
-        if os.path.exists(filepath):
-            with open(filepath, 'r') as f:
-                try:
-                    self._data.update(json.load(f))
-                except json.JSONDecodeError:
-                    pass
+    def __init__(self) -> None:
+        self._data: Dict[str, Any] = {}
+
+    def fetch(self, key: str, default: Optional[Any] = None) -> Any:
+        """Retrieve value from store, falling back to environment or default."""
+        return self._data.get(key, os.getenv(key, default))
+
+    def inject(self, key: str, value: Any) -> None:
+        """Commit a value to the local volatile memory."""
+        self._data[key] = value
+
+    def purge(self) -> None:
+        """Wipe the current volatile configuration state."""
+        self._data = {}
 
     def __getitem__(self, key: str) -> Any:
-        return self._data[key]
+        """Direct access protocol via subscript syntax."""
+        return self.fetch(key)
 
-    def __getattr__(self, name: str) -> Any:
-        return self._data.get(name)
-
-    def items(self):
-        return self._data.items()
-
-def get_config(path: str, defaults: Dict[str, Any]) -> ConfigLoader:
-    loader = ConfigLoader(defaults)
-    loader.load(path)
-    return loader
-
-if __name__ == '__main__':
-    cfg = get_config('settings.json', {'host': 'localhost', 'port': 8080})
-    print(f'Active config: {dict(cfg.items())}')
+def load_defaults(mapping: Dict[str, Any]) -> ConfigStore:
+    """Hydrate a new store with a static dictionary."""
+    store = ConfigStore()
+    for k, v in mapping.items():
+        store.inject(k, v)
+    return store
