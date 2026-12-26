@@ -1,41 +1,40 @@
-import sys
-from functools import reduce
+import functools
+import time
 
-def deep_get(mapping, keys, default=None):
-    return reduce(lambda d, k: d.get(k, default) if isinstance(d, dict) else default, keys, mapping)
+class memoize_with_expiry:
+    def __init__(self, ttl=60):
+        self.cache = {}
+        self.ttl = ttl
 
-def memoize_with_expiry(expiration):
-    def decorator(func):
-        cache = {}
-        def wrapper(*args):
-            now = __import__('time').time()
-            if args in cache:
-                result, timestamp = cache[args]
-                if now - timestamp < expiration:
+    def __call__(self, func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            key = (args, frozenset(kwargs.items()))
+            now = time.time()
+            if key in self.cache:
+                result, timestamp = self.cache[key]
+                if now - timestamp < self.ttl:
                     return result
-            result = func(*args)
-            cache[args] = (result, now)
+            result = func(*args, **kwargs)
+            self.cache[key] = (result, now)
             return result
         return wrapper
-    return decorator
 
-class AttributeDict(dict):
-    def __getattr__(self, key):
-        try:
-            return self[key]
-        except KeyError as e:
-            raise AttributeError(e)
-    def __setattr__(self, key, value):
-        self[key] = value
-
-def chunk_iterable(iterable, size):
+def batch_process(iterable, size=100):
     iterator = iter(iterable)
-    while chunk := tuple(__import__('itertools').islice(iterator, size)):
-        yield chunk
+    while True:
+        batch = []
+        try:
+            for _ in range(size):
+                batch.append(next(iterator))
+            yield batch
+        except StopIteration:
+            if batch:
+                yield batch
+            break
 
-def flatten_list(nested):
-    for item in nested:
-        if isinstance(item, (list, tuple)):
-            yield from flatten_list(item)
-        else:
-            yield item
+def fast_flatten(nested_list):
+    return [item for sublist in nested_list for item in sublist]
+
+def optimized_lookup(data_dict, keys):
+    return {k: data_dict.get(k) for k in keys if k in data_dict}
