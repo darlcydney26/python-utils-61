@@ -1,42 +1,41 @@
-import collections
 import functools
-import itertools
+import time
 
-def deep_flatten(items):
-    """Flattens nested iterables using recursive generator magic."""
-    for x in items:
-        if isinstance(x, (list, tuple, set)):
-            yield from deep_flatten(x)
-        else:
-            yield x
+class memoized_with_ttl:
+    def __init__(self, ttl=300):
+        self.ttl = ttl
+        self.cache = {}
+        self.timestamps = {}
 
-def batch_process(iterable, size):
-    """Chunking strategy for memory-efficient iteration."""
-    it = iter(iterable)
-    return iter(lambda: list(itertools.islice(it, size)), [])
-
-def memoize_with_expiry(ttl):
-    """Decorator for cache expiration using function attributes."""
-    def decorator(func):
-        cache = {}
+    def __call__(self, func):
         @functools.wraps(func)
-        def wrapper(*args):
-            import time
+        def wrapper(*args, **kwargs):
+            key = (args, frozenset(kwargs.items()))
             now = time.time()
-            if args in cache:
-                val, ts = cache[args]
-                if now - ts < ttl:
-                    return val
-            result = func(*args)
-            cache[args] = (result, now)
-            return result
+            if key in self.cache:
+                if now - self.timestamps[key] < self.ttl:
+                    return self.cache[key]
+            value = func(*args, **kwargs)
+            self.cache[key] = value
+            self.timestamps[key] = now
+            return value
         return wrapper
-    return decorator
 
-def pipe(data, *funcs):
-    """Functional composition pipeline for data transformation."""
-    return functools.reduce(lambda v, f: f(v), funcs, data)
+def fast_flatten(nested_iterable):
+    def _flatten(items):
+        for x in items:
+            if isinstance(x, (list, tuple, set)):
+                yield from _flatten(x)
+            else:
+                yield x
+    return list(_flatten(nested_iterable))
 
-def pluck(data, key, default=None):
-    """Safe extraction of dictionary keys via dot notation."""
-    return functools.reduce(lambda d, k: d.get(k, {}) if isinstance(d, dict) else default, key.split('.'), data) or default
+def batch_generator(iterable, size=100):
+    batch = []
+    for item in iterable:
+        batch.append(item)
+        if len(batch) >= size:
+            yield batch
+            batch = []
+    if batch:
+        yield batch
