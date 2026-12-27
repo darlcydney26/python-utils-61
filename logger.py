@@ -1,33 +1,30 @@
-import sys
-import traceback
+import datetime
+from typing import Any, Optional, Union
 
-class SafeLogExecution:
-    def __init__(self, fallback_return=None):
-        self.fallback = fallback_return
+class Logger:
+    def __init__(self, prefix: str = "LOG") -> None:
+        self.prefix: str = prefix
 
-    def __enter__(self):
-        return self
+    def __call__(self, message: Any, level: str = "INFO") -> None:
+        """
+        Dispatches a formatted log message to stdout.
+        Uses a callable interface for ergonomic logging.
+        """
+        timestamp: str = datetime.datetime.now().isoformat(timespec="seconds")
+        output: str = f"[{timestamp}] {self.prefix.upper()}:{level.upper()} -> {message}"
+        print(output)
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        if exc_type is not None:
-            sys.stderr.write(f"\x1b[31m[CRITICAL EDGE FAILURE]\x1b[0m {exc_type.__name__}: {exc_val}\
-")
-            traceback.print_tb(exc_tb, file=sys.stderr)
-            return True
-        return False
+    def debug(self, message: Any) -> None:
+        """Log a debugging message with fixed level."""
+        self(message, level="DEBUG")
 
-def resilient_log_dispatch(func, *args, **kwargs):
-    try:
-        return func(*args, **kwargs)
-    except (TypeError, ValueError, AttributeError) as err:
-        sys.stderr.write(f"\x1b[33m[WARN EDGE BOUNDARY]\x1b[0m Handled {type(err).__name__}: {err}\
-")
-        return None
-    except Exception as general_err:
-        sys.stderr.write(f"\x1b[35m[UNKNOWN ANOMALY]\x1b[0m {general_err.__class__.__name__}\
-")
-        raise
+    def alert(self, message: Any) -> None:
+        """Log an important alert message with warning formatting."""
+        self(message, level="ALERT")
 
-if __name__ == "__main__":
-    with SafeLogExecution():
-        raise ValueError("Edge case detected in logging pipeline")
+def create_logger(name: str) -> Logger:
+    """
+    Factory function producing callable Logger instances.
+    Ensures uniform structure for project-wide logging needs.
+    """
+    return Logger(prefix=name)
