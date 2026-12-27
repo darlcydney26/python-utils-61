@@ -1,51 +1,48 @@
 # python-utils-61
 
-A lightweight collection of utility functions designed to streamline repetitive Python development tasks. This library focuses on performance, readability, and minimizing boilerplate code in everyday scripting.
+A comprehensive collection of production-ready Python utility functions designed to streamline daily development tasks. This library bridges common gaps in the standard library by providing high-performance helpers for data manipulation, file system operations, and performance profiling.
 
 ## Features
 
-*   **File System Helpers:** Simplified wrappers for directory traversal, recursive file searching, and atomic file writes.
-*   **Data Processing:** Robust decorators for timing function execution and memoization with optional TTL (Time-To-Live).
-*   **String Manipulation:** Advanced cleaning utilities, including slugify methods and regex-based sensitive data masking.
-*   **Configuration Manager:** A thread-safe singleton pattern for loading and merging environment variables or multi-format config files.
+*   **Robust File Operations:** Advanced directory traversal and recursive file-type filtering with built-in error handling for permission-restricted systems.
+*   **Performance Decorators:** Lightweight decorators for real-time execution timing and memory usage monitoring to optimize bottlenecks in your scripts.
+*   **Data Validation Helpers:** Clean, chainable validators for complex dictionary structures and common input types to simplify API request parsing.
+*   **Safe String Sanitization:** Optimized regex-based utilities for normalizing inputs, stripping malicious characters, and formatting logs for production visibility.
 
 ## Installation
 
-Install the package via pip:
+Install the package directly from PyPI using `pip`:
 
 ```bash
 pip install python-utils-61
 ```
 
-Or add it to your `requirements.txt`:
+Or clone the repository and install in editable mode:
 
-```text
-python-utils-61>=1.0.0
+```bash
+git clone https://github.com/Developer/python-utils-61.git
+cd python-utils-61
+pip install -e .
 ```
 
 ## Basic Usage
 
-The following example demonstrates how to use the timing decorator and the file search utility:
+Import specific utilities directly from the module to keep your namespace clean. Below is an example of using the timing decorator to profile a function:
 
 ```python
-from pyutils61.decorators import time_execution
-from pyutils61.fs import find_files
+from python_utils_61.decorators import time_execution
 
-# Measure execution time of a specific task
 @time_execution
-def process_data():
-    files = find_files('./data', pattern='*.csv')
-    return f"Processed {len(files)} files."
+def process_data(items):
+    # Simulate heavy processing
+    return [x**2 for x in items]
 
-print(process_data())
+result = process_data(range(1000000))
+# Output: Function 'process_data' executed in 0.084s
 ```
-
-## Contributing
-
-Contributions are welcome! Please open an issue or submit a pull request if you have suggestions for new utilities or improvements to existing ones. Ensure that all new code includes corresponding unit tests in the `/tests` directory.
 
 ## License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+Distributed under the MIT License. See `LICENSE` for more information.
