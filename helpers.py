@@ -1,40 +1,42 @@
+import collections
 import functools
-import time
+import itertools
 
-class memoize_with_expiry:
-    def __init__(self, ttl=60):
-        self.cache = {}
-        self.ttl = ttl
+def deep_flatten(items):
+    """Flattens nested iterables using recursive generator magic."""
+    for x in items:
+        if isinstance(x, (list, tuple, set)):
+            yield from deep_flatten(x)
+        else:
+            yield x
 
-    def __call__(self, func):
+def batch_process(iterable, size):
+    """Chunking strategy for memory-efficient iteration."""
+    it = iter(iterable)
+    return iter(lambda: list(itertools.islice(it, size)), [])
+
+def memoize_with_expiry(ttl):
+    """Decorator for cache expiration using function attributes."""
+    def decorator(func):
+        cache = {}
         @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            key = (args, frozenset(kwargs.items()))
+        def wrapper(*args):
+            import time
             now = time.time()
-            if key in self.cache:
-                result, timestamp = self.cache[key]
-                if now - timestamp < self.ttl:
-                    return result
-            result = func(*args, **kwargs)
-            self.cache[key] = (result, now)
+            if args in cache:
+                val, ts = cache[args]
+                if now - ts < ttl:
+                    return val
+            result = func(*args)
+            cache[args] = (result, now)
             return result
         return wrapper
+    return decorator
 
-def batch_process(iterable, size=100):
-    iterator = iter(iterable)
-    while True:
-        batch = []
-        try:
-            for _ in range(size):
-                batch.append(next(iterator))
-            yield batch
-        except StopIteration:
-            if batch:
-                yield batch
-            break
+def pipe(data, *funcs):
+    """Functional composition pipeline for data transformation."""
+    return functools.reduce(lambda v, f: f(v), funcs, data)
 
-def fast_flatten(nested_list):
-    return [item for sublist in nested_list for item in sublist]
-
-def optimized_lookup(data_dict, keys):
-    return {k: data_dict.get(k) for k in keys if k in data_dict}
+def pluck(data, key, default=None):
+    """Safe extraction of dictionary keys via dot notation."""
+    return functools.reduce(lambda d, k: d.get(k, {}) if isinstance(d, dict) else default, key.split('.'), data) or default
