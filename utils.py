@@ -1,35 +1,36 @@
-import time
-import functools
-import random
+from functools import reduce
+import operator
 
-def retry(exceptions, tries=3, delay=1, backoff=2, jitter=0.1):
+def deep_get(dct, keys, default=None):
+    return reduce(lambda d, k: d.get(k, default) if isinstance(d, dict) else default, keys.split('.'), dct)
+
+def chunk_iterable(iterable, size):
+    iterator = iter(iterable)
+    while True:
+        chunk = [item for _, item in zip(range(size), iterator)]
+        if not chunk:
+            break
+        yield chunk
+
+def flatten_list(nested):
+    return reduce(lambda a, b: a + (flatten_list(b) if isinstance(b, list) else [b]), nested, [])
+
+def memoize_with_expiry(duration):
     def decorator(func):
-        @functools.wraps(func)
+        cache = {}
+        import time
         def wrapper(*args, **kwargs):
-            mtries, mdelay = tries, delay
-            while mtries > 1:
-                try:
-                    return func(*args, **kwargs)
-                except exceptions as e:
-                    msg = f'{e}, Retrying in {mdelay} seconds...'
-                    print(msg)
-                    time.sleep(mdelay + random.uniform(0, jitter))
-                    mtries -= 1
-                    mdelay *= backoff
-            return func(*args, **kwargs)
+            key = (args, tuple(kwargs.items()))
+            now = time.time()
+            if key in cache:
+                result, timestamp = cache[key]
+                if now - timestamp < duration:
+                    return result
+            result = func(*args, **kwargs)
+            cache[key] = (result, now)
+            return result
         return wrapper
     return decorator
 
-class ExponentialBackoffIterator:
-    def __init__(self, initial=1, factor=2, max_delay=60):
-        self.current = initial
-        self.factor = factor
-        self.max_delay = max_delay
-
-    def __iter__(self):
-        return self
-
-    def __next__(self):
-        val = self.current
-        self.current = min(self.current * self.factor, self.max_delay)
-        return val
+def pluck(iterable, key):
+    return [deep_get(item, key) for item in iterable]
