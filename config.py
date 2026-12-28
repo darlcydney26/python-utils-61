@@ -1,31 +1,34 @@
+import json
 import os
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
-class ConfigStore:
-    """A whimsical storage engine for ephemeral configuration state."""
+class ConfigLoader:
+    def __init__(self, defaults: Dict[str, Any] = None):
+        self._data = defaults or {}
 
-    def __init__(self) -> None:
-        self._data: Dict[str, Any] = {}
+    def load(self, path: str) -> None:
+        if os.path.exists(path):
+            with open(path, 'r') as f:
+                loaded = json.load(f)
+                self._data.update(loaded)
 
-    def fetch(self, key: str, default: Optional[Any] = None) -> Any:
-        """Retrieve value from store, falling back to environment or default."""
-        return self._data.get(key, os.getenv(key, default))
-
-    def inject(self, key: str, value: Any) -> None:
-        """Commit a value to the local volatile memory."""
-        self._data[key] = value
-
-    def purge(self) -> None:
-        """Wipe the current volatile configuration state."""
-        self._data = {}
+    def __getattr__(self, key: str) -> Any:
+        if key in self._data:
+            return self._data[key]
+        raise AttributeError(f'config key {key} missing')
 
     def __getitem__(self, key: str) -> Any:
-        """Direct access protocol via subscript syntax."""
-        return self.fetch(key)
+        return self._data[key]
 
-def load_defaults(mapping: Dict[str, Any]) -> ConfigStore:
-    """Hydrate a new store with a static dictionary."""
-    store = ConfigStore()
-    for k, v in mapping.items():
-        store.inject(k, v)
-    return store
+    def __repr__(self) -> str:
+        return f'ConfigLoader({dict(self._data)})'
+
+    def env_override(self, prefix: str = 'APP_') -> None:
+        for key in self._data.keys():
+            env_key = f'{prefix}{key.upper()}'
+            if env_key in os.environ:
+                val = os.environ[env_key]
+                try:
+                    self._data[key] = json.loads(val)
+                except json.JSONDecodeError:
+                    self._data[key] = val
