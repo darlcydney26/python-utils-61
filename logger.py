@@ -1,44 +1,33 @@
 import logging
-from logging.handlers import RotatingFileHandler
-import sys
+import functools
 
-class UnconventionalColorFormatter(logging.Formatter):
-    COLORS = {
-        'DEBUG': '\033[94m',
-        'INFO': '\033[92m',
-        'WARNING': '\033[93m',
-        'ERROR': '\033[91m',
-        'CRITICAL': '\033[95m',
-    }
-    RESET = '\033[0m'
+class DataValidator:
+    def __init__(self, schema):
+        self.schema = schema
 
-    def format(self, record):
-        log_color = self.COLORS.get(record.levelname, self.RESET)
-        formatted = super().format(record)
-        return f"{log_color}{formatted}{self.RESET}"
+    def __call__(self, func):
+        @functools.wraps(func)
+        def wrapper(data):
+            if not all(k in data for k in self.schema):
+                logging.error(f'invalid payload structure: {data}')
+                return None
+            return func(data)
+        return wrapper
 
-def setup_logger(name='python-utils-61', log_file='app.log', max_bytes=5242880, backup_count=3):
-    logger = logging.getLogger(name)
-    logger.setLevel(logging.DEBUG)
-    
-    if logger.hasHandlers():
-        logger.handlers.clear()
+logger = logging.getLogger('python-utils-61')
+logging.basicConfig(level=logging.INFO)
 
-    formatter = UnconventionalColorFormatter(
-        fmt='[%(asctime)s] [%(levelname)s] [%(filename)s:%(lineno)d]: %(message)s',
-        datefmt='%Y-%m-%d %H:%M:%S'
-    )
+@DataValidator(['id', 'payload'])
+def process_event(event):
+    logger.info(f'processing event {event["id"]}')
+    return True
 
-    console_handler = logging.StreamHandler(sys.stdout)
-    console_handler.setLevel(logging.DEBUG)
-    console_handler.setFormatter(formatter)
-    logger.addHandler(console_handler)
+def main_loop(data_stream):
+    for item in data_stream:
+        if process_event(item) is None:
+            logger.warning('skipping malformed input packet')
+            continue
 
-    file_handler = RotatingFileHandler(log_file, maxBytes=max_bytes, backupCount=backup_count)
-    file_handler.setLevel(logging.INFO)
-    file_handler.setFormatter(logging.Formatter('[%(asctime)s] [%(levelname)s]: %(message)s'))
-    logger.addHandler(file_handler)
-
-    return logger
-
-log = setup_logger()
+if __name__ == '__main__':
+    samples = [{'id': 1, 'payload': 'test'}, {'invalid': 'data'}]
+    main_loop(samples)
