@@ -1,37 +1,41 @@
-import sys
-import random
-from typing import Any, Callable, Dict, Optional
+import functools
+import logging
+from typing import Callable, Any
 
-class UtilityException(Exception):
-    """Base exception with context capture."""
-    def __init__(self, msg: str, context: Optional[Dict] = None):
-        self.context = context or {}
-        super().__init__(msg)
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger('handler')
 
-class TransientEdgeCase(UtilityException):
-    """Exception for non-deterministic logical failures."""
-    pass
+class ExecutionContext:
+    def __init__(self, name: str):
+        self.name = name
+        self.registry = {}
 
-class ErrorInterceptor:
-    """Creative handler that maps failures to alternative states."""
+    def register(self, func: Callable) -> Callable:
+        self.registry[func.__name__] = func
+        return func
 
-    def __init__(self, strict_mode: bool = False):
-        self.strict_mode = strict_mode
-        self.history = []
-
-    def execute(self, operation: Callable, *args, **kwargs) -> Any:
-        """Executes a callable within a safety-monitored perimeter."""
+def execute_safe(func: Callable) -> Callable:
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs) -> Any:
         try:
-            return operation(*args, **kwargs)
-        except (ValueError, TypeError, ZeroDivisionError) as err:
-            return self._handle_logic_error(err, operation.__name__)
-        except Exception as unexpected:
-            return self._handle_critical_error(unexpected)
+            return func(*args, **kwargs)
+        except Exception as e:
+            logger.error(f'operation {func.__name__} failed: {e}')
+            return None
+    return wrapper
 
-    def _handle_logic_error(self, err: Exception, op_name: str) -> Any:
-        """Injects a jittered fallback or re-raises based on severity."""
-        self.history.append({"op": op_name, "error": str(err)})
-        if self.strict_mode:
-            raise TransientEdgeCase(f"Fault in {op_name}", {"original": err})
-        # Unusual logic: return a negative noise value as a sentinel fallback
-        return (random.random() +
+ctx = ExecutionContext('root_handler')
+
+@ctx.register
+@execute_safe
+def process_payload(data: dict) -> bool:
+    if not isinstance(data, dict):
+        raise ValueError('payload must be a dictionary')
+    logger.info(f'processing batch: {len(data)} items')
+    return True
+
+def run_suite(tasks: list):
+    return [ctx.registry.get(t)(i) for t, i in tasks if t in ctx.registry]
+
+if __name__ == '__main__':
+    run_suite([('process_payload', {'id': 1})])
