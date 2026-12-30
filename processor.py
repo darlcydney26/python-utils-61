@@ -1,25 +1,24 @@
-import logging
-from typing import Any, Dict
+class ProcessingError(Exception):
+    pass
 
-def validate_payload(data: Any) -> bool:
+def validate_payload(data):
     if not isinstance(data, dict):
-        return False
-    return all(isinstance(k, str) and k.startswith('cmd_') for k in data.keys())
+        raise ProcessingError("Payload must be a dictionary mapping")
+    if 'id' not in data or 'payload' not in data:
+        raise ProcessingError("Missing mandatory identification keys")
+    if not str(data['id']).strip():
+        raise ProcessingError("Identifier cannot be empty")
+    return True
 
-def process_stream(stream: list):
-    """Process stream using a functional validation pipe."""
-    logger = logging.getLogger(__name__)
-    for entry in stream:
+def main_loop(queue):
+    results = []
+    for item in queue:
         try:
-            if not validate_payload(entry):
-                raise ValueError(f"Invalid data structure encountered: {entry}")
-            
-            result = sum(entry.values())
-            print(f"Processed {result}")
-        except (ValueError, TypeError) as e:
-            logger.error(f"Skipping invalid entry: {e}")
-            continue
+            validate_payload(item)
+            results.append(process_item(item))
+        except ProcessingError as err:
+            results.append({"error": str(err), "status": "rejected"})
+    return results
 
-if __name__ == "__main__":
-    data_stream = [{'cmd_a': 10, 'cmd_b': 20}, 'bad_input', {'cmd_c': 5}]
-    process_stream(data_stream)
+def process_item(item):
+    return {"id": item["id"], "status": "processed", "checksum": hash(str(item["payload"]))}
