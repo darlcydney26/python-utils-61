@@ -1,37 +1,45 @@
-from typing import Any, Callable, Dict, List, TypeVar, Union
+import sys
+import functools
 
-T = TypeVar('T')
+class PipelineMeta(type):
+    def __new__(cls, name, bases, attrs):
+        stages = [v for k, v in sorted(attrs.items()) if k.startswith('stage_')]
+        attrs['_execution_stages'] = stages
+        return super().__new__(cls, name, bases, attrs)
 
-class DataPipe:
-    """Container for functional data transformations."""
+class DataPipeline(metaclass=PipelineMeta):
+    def __init__(self, initial_data):
+        self.data = initial_data
 
-    def __init__(self, data: List[Any]) -> None:
-        self._data: List[Any] = data
+    def process(self):
+        for stage in self._execution_stages:
+            self.data = stage(self)
+        return self.data
 
-    def pipe(self, func: Callable[[List[Any]], T]) -> T:
-        """Apply a transformation function to the internal dataset."""
-        return func(self._data)
+def stage(func):
+    @functools.wraps(func)
+    def wrapper(self):
+        return func(self, self.data)
+    wrapper.is_stage = True
+    return wrapper
 
-    def __repr__(self) -> str:
-        return f"DataPipe(items={len(self._data)})"
+def compose(*functions):
+    return functools.reduce(lambda f, g: lambda x: f(g(x)), functions, lambda x: x)
 
-def flatten(data: List[Union[List[T], T]]) -> List[T]:
-    """Unfold nested lists into a flat structure using recursion."""
-    result: List[T] = []
-    for item in data:
-        if isinstance(item, list):
-            result.extend(flatten(item))
-        else:
-            result.append(item)
-    return result
-
-def batch(data: List[T], size: int) -> List[List[T]]:
-    """Chunk a list into sub-lists of a defined length."""
-    if size <= 0:
-        raise ValueError("Batch size must be positive")
-    return [data[i:i + size] for i in range(0, len(data), size)]
-
-if __name__ == "__main__":
-    pipe = DataPipe([1, [2, 3], [[4]]])
-    flat_data = pipe.pipe(flatten)
-    print(f"Processed: {flat_data}")
+def memoize_with_ttl(ttl_seconds):
+    def decorator(func):
+        cache = {}
+        @functools.wraps(func)
+        def wrapped(*args, **kwargs):
+            import time
+            key = (args, frozenset(kwargs.items()))
+            now = time.time()
+            if key in cache:
+                val, timestamp = cache[key]
+                if now - timestamp < ttl_seconds:
+                    return val
+            val = func(*args, **kwargs)
+            cache[key] = (val, now)
+            return val
+        return wrapped
+    return decorator
