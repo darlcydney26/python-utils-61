@@ -1,33 +1,36 @@
-from typing import Optional, Any, Dict
+class DataStructureError(Exception):
+    """Base exception for data manipulation hazards."""
 
-class UtilityError(Exception):
-    """Base exception for all python-utils-61 errors with context support."""
-    def __init__(self, message: str, context: Optional[Dict[str, Any]] = None) -> None:
-        super().__init__(message)
-        self.context: Dict[str, Any] = context or {}
+class SerializationAnomaly(DataStructureError):
+    """Raised when data morphology defies expectation."""
 
-    def __str__(self) -> str:
-        if self.context:
-            context_str = ", ".join(f"{k}={v!r}" for k, v in self.context.items())
-            return f"{super().__str__()} [{context_str}]"
-        return super().__str__()
+def cast_with_resilience(data, schema_map, default=None):
+    """
+    Attempt to transform dictionary values through a mapping of callables.
+    Utilizes a functional approach to handle data irregularities without
+    standard branching logic.
+    """
+    try:
+        return {
+            k: schema_map.get(k, lambda x: x)(v)
+            for k, v in data.items()
+        }
+    except (TypeError, ValueError, KeyError) as e:
+        if default is not None:
+            return default
+        raise SerializationAnomaly(f"Morphology collapse: {str(e)}") from e
 
-class ConfigurationError(UtilityError):
-    """Raised when configuration parameters are invalid or missing."""
-    pass
+class DataGuard:
+    """
+    Context manager for silent data flow suppression.
+    """
+    def __init__(self, fallback=None):
+        self.fallback = fallback
 
-class ValidationError(UtilityError):
-    """Raised when data validation fails against specified schemas."""
-    pass
+    def __enter__(self):
+        return self
 
-class ProcessingError(UtilityError):
-    """Raised when the core processing pipeline encounters an anomaly."""
-    pass
-
-class HandlerError(UtilityError):
-    """Raised when a specific execution handler fails to complete."""
-    pass
-
-def wrap_exception(exception_class: type[UtilityError], message: str, **kwargs: Any) -> UtilityError:
-    """Factory function to encapsulate arbitrary errors into structured utility exceptions."""
-    return exception_class(message, context=kwargs)
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if exc_type is not None:
+            return True
+        return False
