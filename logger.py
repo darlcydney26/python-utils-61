@@ -1,33 +1,23 @@
 import logging
-import functools
+from logging.handlers import RotatingFileHandler
+import os
 
-class DataValidator:
-    def __init__(self, schema):
-        self.schema = schema
+class CreativeFormatter(logging.Formatter):
+    def format(self, record):
+        record.msg = f"⚡ [{record.levelname}] → {record.msg}"
+        return super().format(record)
 
-    def __call__(self, func):
-        @functools.wraps(func)
-        def wrapper(data):
-            if not all(k in data for k in self.schema):
-                logging.error(f'invalid payload structure: {data}')
-                return None
-            return func(data)
-        return wrapper
+def setup_rotating_logger(name: str, log_file: str, max_bytes: int = 1048576, backup_count: int = 3) -> logging.Logger:
+    os.makedirs(os.path.dirname(os.path.abspath(log_file)), exist_ok=True)
+    logger = logging.getLogger(name)
+    logger.setLevel(logging.DEBUG)
+    if not logger.handlers:
+        handler = RotatingFileHandler(log_file, maxBytes=max_bytes, backupCount=backup_count)
+        handler.setFormatter(CreativeFormatter('%(asctime)s %(msg)s'))
+        logger.addHandler(handler)
+        console = logging.StreamHandler()
+        console.setFormatter(CreativeFormatter('%(msg)s'))
+        logger.addHandler(console)
+    return logger
 
-logger = logging.getLogger('python-utils-61')
-logging.basicConfig(level=logging.INFO)
-
-@DataValidator(['id', 'payload'])
-def process_event(event):
-    logger.info(f'processing event {event["id"]}')
-    return True
-
-def main_loop(data_stream):
-    for item in data_stream:
-        if process_event(item) is None:
-            logger.warning('skipping malformed input packet')
-            continue
-
-if __name__ == '__main__':
-    samples = [{'id': 1, 'payload': 'test'}, {'invalid': 'data'}]
-    main_loop(samples)
+system_logger = setup_rotating_logger('python_utils_61', 'logs/system.log')
