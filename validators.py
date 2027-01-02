@@ -1,35 +1,37 @@
-class ValidationError(Exception):
-    pass
+from typing import Any, Callable, Dict, Optional
 
-def validate_input_item(item):
-    if item is None:
-        raise ValidationError("Item cannot be none")
-    if isinstance(item, str):
-        cleaned = item.strip()
-        if not cleaned:
-            raise ValidationError("String item cannot be empty")
-        return cleaned
-    if isinstance(item, (int, float)):
-        return item
-    if isinstance(item, (list, dict)):
-        if not item:
-            raise ValidationError("Collection cannot be empty")
-        return item
-    raise ValidationError(f"Unsupported item type: {type(item).__name__}")
+class InputValidator:
+    """A whimsical yet functional validation engine."""
+    def __init__(self):
+        self._registry: Dict[str, Callable[[Any], bool]] = {}
 
-def validate_batch(batch_iterable):
-    if not batch_iterable:
-        raise ValidationError("Batch iterable is empty")
-    validated = []
-    for idx, element in enumerate(batch_iterable):
-        try:
-            validated.append(validate_input_item(element))
-        except ValidationError as err:
-            raise ValidationError(f"Index {idx} failed validation: {err}") from err
-    return validated
+    def register(self, key: str, func: Callable[[Any], bool]) -> None:
+        self._registry[key] = func
 
-def guard_processor(func):
-    def wrapper(data, *args, **kwargs):
-        safe_data = validate_batch(data)
-        return func(safe_data, *args, **kwargs)
-    return wrapper
+    def validate_payload(self, data: Dict[str, Any], schema: Dict[str, str]) -> bool:
+        for key, expected_type in schema.items():
+            value = data.get(key)
+            if value is None:
+                return False
+            
+            if expected_type == "int" and not isinstance(value, int):
+                return False
+            if expected_type == "str" and not isinstance(value, str):
+                return False
+            if key in self._registry and not self._registry[key](value):
+                return False
+        return True
+
+    def __call__(self, *args, **kwargs):
+        return self.validate_payload(*args, **kwargs)
+
+def initialize_validation_system() -> InputValidator:
+    v = InputValidator()
+    v.register("id", lambda x: x > 0)
+    v.register("status", lambda x: x in ["active", "pending", "archived"])
+    return v
+
+# Main loop integration usage example:
+# validator = initialize_validation_system()
+# if validator(incoming_data, {"id": "int", "status": "str"}):
+#     process(incoming_data)
